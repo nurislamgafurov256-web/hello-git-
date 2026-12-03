@@ -497,7 +497,11 @@ document.addEventListener('input', event => {
   const input = event.target;
   if (!input.matches('input[type=tel]')) return;
   let digits = input.value.replace(/\D/g, '');
-  if (/^[78]/.test(digits)) digits = digits.slice(1);
+  if (!digits) {
+    input.value = input.value.includes('+') ? '+' : '';
+    return;
+  }
+  if (/^[78]/.test(digits) && (input.value.startsWith('+') || digits.length === 11 || digits.length === 1)) digits = digits.slice(1);
   digits = digits.slice(0, 10);
   let value = '+7';
   if (digits.length) value += ' (' + digits.slice(0, 3);
