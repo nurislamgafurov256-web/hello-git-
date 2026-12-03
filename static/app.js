@@ -500,6 +500,11 @@ function prepareForms(root) {
     form.elements.name.maxLength = 250;
     form.elements.name.autocomplete = 'name';
     form.elements.phone.autocomplete = 'tel';
+    const product = location.hash.startsWith('#item-') ? byId(location.hash.slice(6)) : null;
+    if (product && form.elements.door) {
+      const category = CATS.find(cat => cat.id === product.cat).name;
+      Array.from(form.elements.door.options).forEach(option => { option.defaultSelected = option.value === category; });
+    }
     form.querySelectorAll('textarea').forEach(input => { input.maxLength = 500; });
     getFormToken().then(token => { form.elements.token.value = token; }).catch(error => {
       const box = form.querySelector('.ok-msg');

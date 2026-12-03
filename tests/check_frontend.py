@@ -28,19 +28,23 @@ def check_phone(page):
 
 
 def check_product_choice(page):
-    page.goto(BASE + '/#item-1001')
+    product_id = page.evaluate("() => PRODUCTS.find(p => p.cat === 'sliding').id")
+    page.goto(BASE + f'/#item-{product_id}')
     page.locator('header [data-modal=calc]').click()
     form = page.locator('#layer form.lead-form')
+    assert form.locator('[name=door]').input_value() == 'Откатные ворота'
     form.locator('[name=door]').select_option(label='Автоматика')
     data = form.evaluate('(form) => leadPayload(form)')
     assert data['door'] == 'Автоматика'
-    assert 'арт. 1001' in data['product']
+    assert f'арт. {product_id}' in data['product']
+    form.evaluate('(form) => form.reset()')
+    assert form.locator('[name=door]').input_value() == 'Откатные ворота'
     page.keyboard.press('Escape')
     page.locator('header [data-modal=call]').click()
     data = page.locator('#layer form.lead-form').evaluate('(form) => leadPayload(form)')
-    assert data['door'] == 'Гаражные ворота'
+    assert data['door'] == 'Откатные ворота'
     page.keyboard.press('Escape')
-    print('Product context: explicit gate choice wins; absent choice falls back to product category.')
+    print('Product context: sliding category preselected, reset preserves it, explicit choice wins; callback uses product category.')
 
 
 def check_large_cart(page):
