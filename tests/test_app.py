@@ -544,6 +544,9 @@ def test_premium_assets_are_local_and_lazy(site):
     assert "import('/static/gate3d.js')" in script
     assert 'three.module.min.js' not in page and 'gate3d.js' not in page
     assert "from './vendor/three.module.min.js'" in module.text
+    assert "from './vendor/RoomEnvironment.js'" in module.text
+    room = site[0].get('/static/vendor/RoomEnvironment.js')
+    assert room.status_code == 200 and "from './three.module.min.js'" in room.text
     assert 'MIT License' in site[0].get('/static/vendor/three-LICENSE.txt').text
     assert site[0].get('/static/vendor/three.module.min.js').status_code == 200
     assert "script-src 'self'" in site[0].get('/').headers['content-security-policy']
