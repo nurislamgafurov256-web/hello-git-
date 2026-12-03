@@ -522,3 +522,28 @@ def test_brand_button_colors_have_accessible_contrast(site):
     for variable in ('accent', 'accent-h'):
         color = re.search(r'--' + variable + r':#([0-9A-Fa-f]{6})', css)[1]
         assert 1.05 / (luminance(color) + 0.05) >= 4.5
+
+
+def test_configurator_lead_uses_existing_fields(site, telegram):
+    data = {**payload(), 'door': 'Откатные ворота', 'form_title': 'Конфигуратор',
+            'opening_size': '4200×2200', 'section': '#config',
+            'product': 'Откатные, 4200×2200 мм, RAL 7016 (антрацит), автоматика: да, ориентировочно от 120 000 ₽'}
+    assert site[0].post('/api/lead', json=data).status_code == 200
+    message = telegram.call_args.kwargs['json']['text']
+    assert 'Форма: Конфигуратор' in message and data['product'] in message
+    with sqlite3.connect(site[1]) as db:
+        assert db.execute('SELECT form_title,opening_size,product FROM leads').fetchone() == (
+            data['form_title'], data['opening_size'], data['product'])
+
+
+def test_premium_assets_are_local_and_lazy(site):
+    page = site[0].get('/').text
+    script = site[0].get('/static/app.js').text
+    module = site[0].get('/static/gate3d.js')
+    assert module.status_code == 200
+    assert "import('/static/gate3d.js')" in script
+    assert 'three.module.min.js' not in page and 'gate3d.js' not in page
+    assert "from './vendor/three.module.min.js'" in module.text
+    assert 'MIT License' in site[0].get('/static/vendor/three-LICENSE.txt').text
+    assert site[0].get('/static/vendor/three.module.min.js').status_code == 200
+    assert "script-src 'self'" in site[0].get('/').headers['content-security-policy']
