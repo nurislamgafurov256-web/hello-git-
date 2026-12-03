@@ -12,7 +12,7 @@ MD5 = '63e9826c43b973f8b6ecb07cb6a89227'
 
 
 def fetch(url):
-    request = urllib.request.Request(url, headers={'User-Agent': 'Tattech-render-approval/1.0'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'TatTech-render-approval/1.0'})
     with urllib.request.urlopen(request, timeout=120) as response:
         return response.read()
 

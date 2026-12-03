@@ -5,6 +5,7 @@ import re
 import runpy
 import sqlite3
 import time
+import xml.etree.ElementTree as ET
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -495,15 +496,22 @@ def test_owner_design_has_no_inline_scripts_or_external_resources(site):
     assert site[0].get('/privacy').status_code == 200
 
 
-def test_tattech_branding_and_vector_assets(site):
+def test_tat_tech_branding_and_vector_assets(site):
     page = site[0].get('/').text
     privacy = site[0].get('/privacy').text
     script = site[0].get('/static/app.js').text
-    assert '<title>Tattech — ворота и автоматика</title>' in page
-    assert "const BRAND='Tattech'" in script
+    assert '<title>TatTech — ворота и автоматика</title>' in page
+    assert '<meta name="description" content="TatTech — каталог ворот и автоматики.' in page
+    assert '<meta property="og:site_name" content="TatTech">' in page
+    assert '<meta property="og:title" content="TatTech — ворота и автоматика">' in page
+    assert '<meta property="og:description" content="TatTech — каталог ворот и автоматики.' in page
+    assert 'aria-label="TatTech — на главную"' in page and page.count('alt="TatTech"') == 2
+    assert '<title>Политика конфиденциальности — TatTech</title>' in privacy
+    assert "const BRAND='TatTech'" in script
     assert 'info@название.рф' in page
     for content in (page, privacy, script):
         assert 'НАЗВАНИЕ' not in content
+        assert all(match == 'TatTech' for match in re.findall('TatTech', content, re.I))
     for content in (page, privacy):
         assert 'href="/static/favicon.svg"' in content
     for name in ('logo.svg', 'logo-light.svg', 'favicon.svg'):
@@ -511,6 +519,15 @@ def test_tattech_branding_and_vector_assets(site):
         assert response.status_code == 200
         assert '<path' in response.text
         assert '<text' not in response.text and '<image' not in response.text
+        if name != 'favicon.svg':
+            root = ET.fromstring(response.text)
+            assert root.attrib['viewBox'] == '0 0 8008 1470'
+            assert root.find('{http://www.w3.org/2000/svg}title').text == 'TatTech'
+            paths = root.findall('.//{http://www.w3.org/2000/svg}path')
+            assert len(paths) == 7
+            assert paths[3].attrib['d'] == paths[0].attrib['d']
+            assert [path.attrib['fill'] for path in paths[:3]] == ['#060A0D' if name == 'logo.svg' else '#E9EDF1'] * 3
+            assert all(path.attrib['fill'] == '#046ED2' for path in paths[3:])
 
 
 def test_brand_button_colors_have_accessible_contrast(site):
