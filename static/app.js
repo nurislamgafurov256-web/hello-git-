@@ -946,8 +946,8 @@ pauseButton.addEventListener('click',()=>{
 tabsB.forEach(t=>t.addEventListener('click',()=>show(+t.dataset.i)));
 document.getElementById('bPrev').addEventListener('click',()=>show(cur-1));
 document.getElementById('bNext').addEventListener('click',()=>show(cur+1));
-banner.addEventListener('mouseenter',()=>{pointerInBanner=true;startBanner();});
-banner.addEventListener('mouseleave',()=>{pointerInBanner=false;startBanner();});
+banner.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){pointerInBanner=true;startBanner();}});
+banner.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'){pointerInBanner=false;startBanner();}});
 banner.addEventListener('focusin',startBanner);
 banner.addEventListener('focusout',()=>queueMicrotask(startBanner));
 motionMedia.addEventListener('change',startBanner);

@@ -26,6 +26,23 @@ def stopped(page, video):
 
 
 def check_hero(browser, base, out):
+    touch=browser.new_context(viewport={'width':390,'height':1400},has_touch=True,is_mobile=True)
+    page=touch.new_page()
+    page.goto(base)
+    video=playing(page)
+    page.tap('.slide.on .lead-txt')
+    assert page.evaluate('pointerInBanner') is False
+    video=playing(page)
+    page.locator('footer').scroll_into_view_if_needed();stopped(page,video)
+    page.evaluate('scrollTo(0,0)');video=playing(page)
+    start=video.evaluate('(v)=>v.currentTime');page.wait_for_timeout(300)
+    assert video.evaluate('(v)=>v.currentTime')>start
+    page.tap('.b-pause')
+    expect(page.locator('.b-pause')).to_have_attribute('aria-pressed','true')
+    page.locator('footer').scroll_into_view_if_needed();stopped(page,video)
+    page.evaluate('scrollTo(0,0)');stopped(page,video)
+    touch.close()
+    print('Hero touch: non-interactive tap does not latch hover; scrolling away/back resumes playback; explicit Pause stays paused.')
     for width in (1440, 390):
         context=browser.new_context(viewport={'width':width,'height':1400})
         context.add_init_script('Object.defineProperty(navigator,"connection",{value:Object.assign(new EventTarget(),{saveData:false,effectiveType:"4g",downlink:10})})')
