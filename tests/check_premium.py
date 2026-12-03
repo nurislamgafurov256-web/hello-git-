@@ -135,6 +135,10 @@ def main():
         form.locator('[name=door]').select_option(label='Гаражные ворота')
         assert form.evaluate('(form) => !("product" in leadPayload(form))')
         form.locator('[name=door]').select_option(label='Распашные ворота')
+        for size in ('4200 × 2200', '4200x2200', '4200 х 2200', '4 200×2 200', '4200*2200'):
+            form.locator('[name=opening_size]').fill(size)
+            assert form.evaluate('(form) => leadPayload(form).product') == product, size
+        print('Equivalent dimensions: spaced ×, Latin x, Cyrillic х, grouped thousands and * retain the configuration summary.')
         form.locator('[name=opening_size]').fill('')
         assert form.evaluate('(form) => !("product" in leadPayload(form))')
         form.locator('[name=opening_size]').fill('4200×2200')

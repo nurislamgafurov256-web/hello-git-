@@ -208,6 +208,10 @@ const CONFIG_TYPES = {
   swing: { label: 'Распашные', category: 'Распашные ворота', width: [2500, 6000], height: [1500, 2500] },
 };
 const configuration = { type: 'garage', width: 3000, height: 2200, color: '7016', automation: true };
+function normalizedOpeningSize(value) {
+  const dimensions = value.replace(/\s/g, '').match(/^(\d+)[xх×*](\d+)$/i);
+  return dimensions ? dimensions.slice(1).map(Number).join('×') : null;
+}
 const median = values => { if (!values.length) return 0; const sorted = [...values].sort((a, b) => a - b); return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; };
 function configEstimate(config) {
   const rows = RAW.filter(row => row[0] === config.type);
@@ -597,7 +601,7 @@ document.addEventListener('click',e=>{
     form.elements.door.value=CONFIG_TYPES[configuration.type].category;
     form.elements.opening_size.value=`${configuration.width}×${configuration.height}`;
     form.dataset.configDoor=form.elements.door.value;
-    form.dataset.configOpening=form.elements.opening_size.value;
+    form.dataset.configOpening=normalizedOpeningSize(form.elements.opening_size.value);
     const product=document.createElement('input');product.type='hidden';product.name='product';product.value=configSummary();form.append(product);
     return;
   }
@@ -693,7 +697,7 @@ function leadPayload(form) {
   data.city = data.city || S.city;
   data.section = location.hash || '#home';
   if (form.dataset.configDoor !== undefined &&
-      (data.door !== form.dataset.configDoor || data.opening_size !== form.dataset.configOpening)) delete data.product;
+      (data.door !== form.dataset.configDoor || normalizedOpeningSize(data.opening_size) !== form.dataset.configOpening)) delete data.product;
   const product = location.hash.startsWith('#item-') ? byId(location.hash.slice(6)) : null;
   const category = CATS.find(cat => cat.id === location.hash.slice(5));
   if (product) {
