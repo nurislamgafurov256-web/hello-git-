@@ -139,6 +139,23 @@ def main():
             form.locator('[name=opening_size]').fill(size)
             assert form.evaluate('(form) => leadPayload(form).product') == product, size
         print('Equivalent dimensions: spaced ×, Latin x, Cyrillic х, grouped thousands and * retain the configuration summary.')
+        for initial, equivalent, changed in (
+            ('4200,5×2200', '4200.5 x 2200', '4200.6×2200'),
+            ('4200.5 x 2200', '4 200,50 х 2 200,0', '4200.5×2201'),
+            ('  по замеру  ', 'по замеру', 'новый замер'),
+        ):
+            form.evaluate('''(form, size) => {
+              form.dataset.configOpening = normalizedOpeningSize(size) ?? size.trim();
+              form.elements.opening_size.value = size;
+            }''', initial)
+            assert form.evaluate('(form) => leadPayload(form).product') == product
+            assert form.get_attribute('data-config-opening') != 'null'
+            form.locator('[name=opening_size]').fill(equivalent)
+            assert form.evaluate('(form) => leadPayload(form).product') == product
+            form.locator('[name=opening_size]').fill(changed)
+            assert form.evaluate('(form) => !("product" in leadPayload(form))')
+        form.evaluate('(form) => form.dataset.configOpening = "4200×2200"')
+        print('Fractional dimensions: comma/dot and decimal formatting retain summary; unparseable sizes use trimmed raw equality; actual changes omit summary.')
         form.locator('[name=opening_size]').fill('')
         assert form.evaluate('(form) => !("product" in leadPayload(form))')
         form.locator('[name=opening_size]').fill('4200×2200')

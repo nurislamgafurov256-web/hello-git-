@@ -209,7 +209,7 @@ const CONFIG_TYPES = {
 };
 const configuration = { type: 'garage', width: 3000, height: 2200, color: '7016', automation: true };
 function normalizedOpeningSize(value) {
-  const dimensions = value.replace(/\s/g, '').match(/^(\d+)[xх×*](\d+)$/i);
+  const dimensions = value.replace(/\s/g, '').replace(/,/g, '.').match(/^(\d+(?:\.\d+)?)[xх×*](\d+(?:\.\d+)?)$/i);
   return dimensions ? dimensions.slice(1).map(Number).join('×') : null;
 }
 const median = values => { if (!values.length) return 0; const sorted = [...values].sort((a, b) => a - b); return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; };
@@ -601,7 +601,7 @@ document.addEventListener('click',e=>{
     form.elements.door.value=CONFIG_TYPES[configuration.type].category;
     form.elements.opening_size.value=`${configuration.width}×${configuration.height}`;
     form.dataset.configDoor=form.elements.door.value;
-    form.dataset.configOpening=normalizedOpeningSize(form.elements.opening_size.value);
+    form.dataset.configOpening=normalizedOpeningSize(form.elements.opening_size.value) ?? form.elements.opening_size.value.trim();
     const product=document.createElement('input');product.type='hidden';product.name='product';product.value=configSummary();form.append(product);
     return;
   }
@@ -696,8 +696,11 @@ function leadPayload(form) {
   data.form_title = form.getAttribute('aria-label') || form.querySelector('h3').textContent;
   data.city = data.city || S.city;
   data.section = location.hash || '#home';
-  if (form.dataset.configDoor !== undefined &&
-      (data.door !== form.dataset.configDoor || normalizedOpeningSize(data.opening_size) !== form.dataset.configOpening)) delete data.product;
+  if (form.dataset.configDoor !== undefined) {
+    const opening = normalizedOpeningSize(data.opening_size), original = normalizedOpeningSize(form.dataset.configOpening);
+    const sameOpening = opening !== null && original !== null ? opening === original : data.opening_size.trim() === form.dataset.configOpening.trim();
+    if (data.door !== form.dataset.configDoor || !sameOpening) delete data.product;
+  }
   const product = location.hash.startsWith('#item-') ? byId(location.hash.slice(6)) : null;
   const category = CATS.find(cat => cat.id === location.hash.slice(5));
   if (product) {
