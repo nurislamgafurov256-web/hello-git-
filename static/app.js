@@ -537,6 +537,7 @@ function route(){
   cleanGates();
   const configHost = document.querySelector('#configPreview .gate-preview');
   if (configHost) watchGate(configHost, gateSettings(configProduct()));
+  enhanceMotion(document.getElementById('app'));
   document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
 }
 function rerender(){
@@ -556,14 +557,16 @@ function rerender(){
 
 /* ---------- слои: модалки, меню, уведомления ---------- */
 const layer=document.getElementById('layer');
-function closeLayer(){layer.innerHTML='';}
-function modal(inner,cls=''){layer.innerHTML=`<div class="modal" data-close><div class="modal-in ${cls}" role="dialog" aria-modal="true"><button class="x" type="button" data-close aria-label="Закрыть">×</button>${inner}</div></div>`;prepareForms(layer);const f=layer.querySelector('input,button:not(.x)');f&&f.focus();}
+let layerReturnFocus;
+function closeLayer(){layer.innerHTML='';if(layerReturnFocus?.isConnected)layerReturnFocus.focus({preventScroll:true});layerReturnFocus=null;}
+function modal(inner,cls=''){layerReturnFocus=document.activeElement;layer.innerHTML=`<div class="modal" data-close><div class="modal-in ${cls}" role="dialog" aria-modal="true" aria-label="Форма заявки"><button class="x" type="button" data-close aria-label="Закрыть">×</button>${inner}</div></div>`;prepareForms(layer);const f=layer.querySelector('input,button:not(.x)');f&&f.focus();}
 function openModal(k){
   if(k==='calc')modal(calcForm('mc'),'wide');
   if(k==='call')modal(`<form class="form lead-form"><h3>Заказать звонок</h3><p class="muted" style="font-size:14px">Перезвоним в течение 15 минут в рабочее время.</p><label>Имя<input id="mn" name="name" required></label><label>Телефон<input id="mp" name="phone" type="tel" required placeholder="+7 ___ ___-__-__"></label><button class="btn btn-main" type="submit">Жду звонка</button><div class="ok-msg" role="status" aria-live="polite" hidden></div></form>`);
   if(k==='city'){const L=a=>`<div class="city-list">${a.map(c=>`<button type="button" data-city="${c}" class="${c===S.city?'on':''}">${c}</button>`).join('')}</div>`;modal(`<div style="padding:24px 24px 10px"><h3>Выберите город</h3></div><div class="city-h">Татарстан</div>${L(TAT)}<div class="city-h">Другие регионы</div>${L(RUS)}`,'wide');}
 }
 function drawer(){
+  layerReturnFocus=document.activeElement;
   layer.innerHTML=`<div class="drawer" data-close><div class="drawer-in" role="dialog" aria-modal="true" aria-label="Меню">
    <button class="x" type="button" data-close aria-label="Закрыть" style="position:static;justify-self:end">×</button>
    <button class="btn btn-main" type="button" data-modal="calc">Рассчитать стоимость</button>
@@ -600,7 +603,16 @@ document.addEventListener('click',e=>{
   if(t.closest('#burger')){drawer();return;}
   if(t.closest('.drawer a'))closeLayer();
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer();});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape')closeLayer();
+  const dialog=layer.querySelector('[role=dialog]');
+  if(e.key==='Tab'&&dialog){
+    const controls=[...dialog.querySelectorAll('a,button,input,select,textarea,[tabindex="0"]')].filter(el=>el.offsetParent!==null&&!el.disabled&&el.tabIndex>=0);
+    const first=controls[0],last=controls[controls.length-1];
+    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}
+    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}
+  }
+});
 document.addEventListener('change', event => {
   if (event.target.matches('form.lead-form select[name=city]')) event.target.dataset.cityEdited = 'true';
 });
@@ -721,6 +733,12 @@ document.addEventListener('submit', async event => {
     }
     if (!response.ok) throw new Error(result.detail || 'Не удалось отправить заявку. Попробуйте ещё раз.');
     box.textContent = 'Спасибо! Заявка отправлена, мы скоро перезвоним.';
+    if (form.closest('.modal-in')) {
+      form.classList.add('is-success');
+      box.classList.add('success-box');
+      box.tabIndex = -1;
+      box.focus();
+    }
     form.reset();
     if (form.elements.city) {
       form.elements.city.value = S.city;
@@ -768,5 +786,49 @@ document.querySelectorAll('[data-scene]').forEach(figure=>{
   figure.insertAdjacentHTML('afterbegin',gateMarkup(p));
   watchGate(figure.querySelector('.gate-preview'),gateSettings(p));
 });
+
+const revealObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) if (entry.isIntersecting) {
+    const element = entry.target;
+    element.classList.add('is-visible'); revealObserver.unobserve(element);
+    if (element.dataset.count) {
+      const total = Number(element.dataset.count), start = performance.now();
+      function count(now) {
+        const progress = motionMedia.matches ? 1 : Math.min(1, (now - start) / 850);
+        element.textContent = String(Math.round(total * (1 - (1 - progress) ** 3)));
+        if (progress < 1) requestAnimationFrame(count);
+      }
+      requestAnimationFrame(count);
+    }
+  }
+}, { threshold: 0.08 });
+function enhanceMotion(root) {
+  if (motionMedia.matches) return;
+  root.querySelectorAll('section.band,.pcard,[data-count]').forEach(element => {
+    if (!element.dataset.count) element.classList.add('reveal');
+    revealObserver.observe(element);
+  });
+}
+const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
+document.addEventListener('pointermove', event => {
+  if (!finePointer.matches || motionMedia.matches) return;
+  const card = event.target.closest('.pcard');
+  if (!card) return;
+  const bounds = card.getBoundingClientRect();
+  card.style.setProperty('--tilt-y', ((event.clientX - bounds.left) / bounds.width * 5 - 2.5).toFixed(2) + 'deg');
+  card.style.setProperty('--tilt-x', (2.5 - (event.clientY - bounds.top) / bounds.height * 5).toFixed(2) + 'deg');
+}, { passive: true });
+const mobileContact = document.createElement('nav');
+mobileContact.className = 'mobile-contact'; mobileContact.setAttribute('aria-label', 'Быстрая связь');
+mobileContact.innerHTML = `<a href="${document.querySelector('.hm-phone').getAttribute('href')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 3h4l2 5-3 2a15 15 0 006 6l2-3 5 2v4a2 2 0 01-2 2C10 21 3 14 3 5a2 2 0 012-2z"/></svg>Позвонить</a><button class="btn btn-main" type="button" data-modal="call">Заявка</button>`;
+document.body.append(mobileContact); document.body.classList.add('has-contact-bar');
+function syncContactBar() {
+  const editing = document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea,select');
+  mobileContact.hidden = !!layer.firstElementChild || !!editing;
+}
+new MutationObserver(syncContactBar).observe(layer, { childList: true });
+document.addEventListener('focusin', syncContactBar);
+document.addEventListener('focusout', () => queueMicrotask(syncContactBar));
+window.visualViewport?.addEventListener('resize', syncContactBar);
 window.addEventListener('hashchange',route);
 route(); show(0);

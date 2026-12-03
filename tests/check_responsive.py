@@ -11,7 +11,7 @@ SIZES = [(320, 844), (360, 844), (390, 844), (414, 896), (768, 1024),
          (1024, 1366), (844, 390), (1024, 768), (1280, 900), (1440, 1000), (1920, 1080)]
 ROUTES = {'home': 'home', 'catalog': 'catalog', 'category': 'cat-sliding',
           'product': 'item-1008', 'cart': 'cart', 'calc': 'calc',
-          'compare': 'compare', 'fav': 'fav', 'modal': 'home', 'city': 'home', 'menu': 'home'}
+          'compare': 'compare', 'fav': 'fav', 'config': 'config', 'modal': 'home', 'city': 'home', 'menu': 'home'}
 METRICS = """() => {
   const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
   const taps = [...document.querySelectorAll('a,button,summary,input[type=checkbox]')].filter(visible).filter(el => {
