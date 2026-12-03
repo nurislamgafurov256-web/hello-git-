@@ -11,7 +11,8 @@ PHONE = '+7999' + str(int(time.time()) % 10000000).zfill(7)
 
 def check_phone(page):
     phone = page.locator('form.lead-form input[type=tel]').first
-    for number in ('+79991234567', '89991234567', '9991234567'):
+    for number in ('+79991234567', '89991234567', '9991234567', '+ 7 999 123 45 67',
+                   '+7 (999) 123-45-67', '8 999 123 45 67', '  +7 (999) 123-45-67  '):
         phone.fill('')
         phone.press_sequentially(number)
         assert phone.input_value() == '+7 (999) 123-45-67', (number, phone.input_value())
@@ -35,7 +36,7 @@ def check_phone(page):
     phone.press('Backspace')
     phone.press('Backspace')
     assert phone.input_value() == '+7 (99'
-    print('Phone: typed and pasted +79991234567 / 89991234567 / 9991234567 correct; Backspace works.')
+    print('Phone: typed/pasted +79991234567 / 89991234567 / 9991234567, + 7, brackets/dashes and surrounding spaces normalize correctly; Backspace works.')
 
 
 def check_product_choice(page):
