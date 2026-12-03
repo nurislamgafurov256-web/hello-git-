@@ -65,7 +65,9 @@ def choose_header_city(page, city):
 def submit_form(page, form):
     form.locator('[name=consent]').check()
     page.wait_for_timeout(4000)
-    form.locator('button[type=submit]').click()
+    with page.expect_response(lambda response: response.url.endswith('/api/lead') and response.request.method == 'POST') as response:
+        form.locator('button[type=submit]').click()
+    assert response.value.status == 200
     expect(form.locator('.ok-msg')).to_have_text('Спасибо! Заявка отправлена, мы скоро перезвоним.')
 
 
@@ -77,11 +79,18 @@ def check_city(page):
     form.locator('[name=name]').fill('Проверка города')
     form.locator('[name=phone]').press_sequentially(PHONE)
     submit_form(page, form)
+    assert form.locator('[name=city]').input_value() == 'Москва'
     form.locator('[name=city]').select_option(label='Уфа')
     choose_header_city(page, 'Санкт-Петербург')
     assert form.locator('[name=city]').input_value() == 'Уфа'
     assert page.locator('#cityName').inner_text() == 'Санкт-Петербург'
-    print(f'City: rendered default follows header (Москва), submitted {PHONE}; explicit Уфа survives header change.')
+    form.locator('[name=name]').fill('Проверка сброса города')
+    form.locator('[name=phone]').fill(PHONE)
+    submit_form(page, form)
+    assert form.locator('[name=city]').input_value() == 'Санкт-Петербург'
+    choose_header_city(page, 'Казань')
+    assert form.locator('[name=city]').input_value() == 'Казань'
+    print(f'City: default tracks header, explicit Уфа preserved until submit; reset follows current header and clears override ({PHONE}).')
 
 
 def check_cart_details(page):

@@ -582,6 +582,10 @@ document.addEventListener('submit', async event => {
     if (!response.ok) throw new Error(result.detail || 'Не удалось отправить заявку. Попробуйте ещё раз.');
     box.textContent = 'Спасибо! Заявка отправлена, мы скоро перезвоним.';
     form.reset();
+    if (form.elements.city) {
+      form.elements.city.value = S.city;
+      delete form.elements.city.dataset.cityEdited;
+    }
     form.elements.token.value = await getFormToken();
   } catch (error) {
     box.textContent = error instanceof TypeError ? 'Нет связи с сайтом. Проверьте интернет и попробуйте ещё раз.' : error.message;
