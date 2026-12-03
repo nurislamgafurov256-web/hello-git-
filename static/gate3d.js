@@ -55,6 +55,16 @@ function surfaceTextures() {
   return textures;
 }
 
+function sectionalPosition(distance, height) {
+  const radius = 0.38, turn = height + 0.1 - radius, arc = Math.PI * radius / 2;
+  const angle = THREE.MathUtils.clamp((distance - turn) / radius, 0, Math.PI / 2);
+  return {
+    y: distance <= turn ? distance : turn + radius * Math.sin(angle),
+    z: -0.64 - radius * (1 - Math.cos(angle)) - Math.max(0, distance - turn - arc),
+    angle,
+  };
+}
+
 export function createGate(host, initial) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia('(max-width:600px)').matches ? 1.5 : 2));
@@ -84,7 +94,7 @@ export function createGate(host, initial) {
   scene.add(keyLight, keyLight.target);
   const rim = new THREE.DirectionalLight(0xa9cfff, 2.4); rim.position.set(-4, 5, -3); scene.add(rim);
   const world = new THREE.Group(); scene.add(world);
-  let model, panels = [], hinges = [], leaf, config, elapsed = 0, last = 0, drawn = 0, cpuMs = 0;
+  let model, panels = [], hinges = [], leaf, config, elapsed = 0, last = 0, drawn = 0, cpuMs = 0, opening = 0;
   let active = false, frame = 0, disposed = false, lost = false;
   let targetX = 0, targetY = -0.16, drag = null;
   const geometries = new Set(), materials = new Set();
@@ -171,22 +181,23 @@ export function createGate(host, initial) {
       const plaster = material(new THREE.MeshStandardMaterial({ color: 0xb7b5ad, roughness: 0.95, bumpMap: surface.plaster, bumpScale: 0.022 }));
       for (const x of [-w / 2 - 0.34, w / 2 + 0.34]) box(model, x, h / 2, -0.3, 0.68, h + 0.02, 0.5, plaster);
       box(model, 0, h + 0.29, -0.3, w + 1.36, 0.58, 0.5, plaster);
-      box(model, 0, h + 0.38, -1.6, w + 0.1, 0.12, 2.3, plaster);
-      box(model, 0, h / 2, -3, w + 0.2, h + 0.2, 0.06, black);
+      box(model, 0, h + 0.38, -(h + 1.2) / 2 - 0.5, w + 0.1, 0.12, h + 1.2, plaster);
+      box(model, 0, h / 2, -h - 1.5, w + 0.2, h + 0.2, 0.06, black);
       for (const x of [-w / 2 - 0.015, w / 2 + 0.015]) {
-        box(model, x, h / 2, -0.04, 0.07, h, 0.12, aluminium);
-        box(model, x, h / 2, 0.027, 0.025, h, 0.018, rubber);
-        const rail = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(x, 0.05, -0.06), new THREE.Vector3(x, h - 0.1, -0.06),
-          new THREE.Vector3(x, h + 0.27, -0.25), new THREE.Vector3(x, h + 0.38, -0.55), new THREE.Vector3(x, h + 0.38, -h),
-        ]);
+        box(model, x, h / 2, -0.68, 0.07, h, 0.12, aluminium);
+        box(model, x, h / 2, -0.603, 0.025, h, 0.018, rubber);
+        const rail = new THREE.Curve();
+        rail.getPoint = (t, target = new THREE.Vector3()) => {
+          const p = sectionalPosition(t * (h + 0.1 - 0.38 + Math.PI * 0.38 / 2 + h), h);
+          return target.set(x, p.y, p.z - 0.045);
+        };
         mesh(model, geometry(new THREE.TubeGeometry(rail, 32, 0.025, 6, false)), aluminium);
       }
       box(model, 0, h + 0.035, 0.015, w + 0.1, 0.045, 0.035, rubber);
-      cylinder(model, 0, h + 0.18, -0.12, 0.028, w + 0.26, aluminium, 'x');
-      cylinder(model, 0, h + 0.18, -0.12, 0.062, w * 0.3, black, 'x');
+      cylinder(model, 0, h + 0.18, -0.7, 0.028, w + 0.26, aluminium, 'x');
+      cylinder(model, 0, h + 0.18, -0.7, 0.062, w * 0.3, black, 'x');
       const coil = geometry(new THREE.TorusGeometry(0.063, 0.004, 4, 12));
-      instances(model, coil, aluminium, Array.from({ length: 24 }, (_, i) => [(i / 23 - 0.5) * w * 0.29, h + 0.18, -0.12, 1, 1, 1, 0, Math.PI / 2, 0]));
+      instances(model, coil, aluminium, Array.from({ length: 24 }, (_, i) => [(i / 23 - 0.5) * w * 0.29, h + 0.18, -0.7, 1, 1, 1, 0, Math.PI / 2, 0]));
       const count = Math.max(4, Math.round(h / 0.5)), ph = h / count;
       const panelShape = new THREE.Shape();
       panelShape.moveTo(-w / 2 + 0.025, -ph / 2 + 0.006); panelShape.lineTo(w / 2 - 0.025, -ph / 2 + 0.006);
@@ -197,6 +208,7 @@ export function createGate(host, initial) {
         mesh(panel, panelGeometry, paint);
         box(panel, 0, -ph / 2 + 0.003, 0.015, w - 0.04, 0.008, 0.04, rubber);
         box(panel, 0, 0, 0.049, w - 0.08, 0.003, 0.003, steel);
+        for (const x of [-w * 0.32, w * 0.32]) box(panel, x, 0, -0.015, 0.07, ph * 0.7, 0.025, aluminium);
         if (i === 0) {
           box(panel, 0, -ph / 2, 0.02, w - 0.02, 0.035, 0.07, rubber);
           handle(panel, 0, -0.04, 0.075);
@@ -204,9 +216,9 @@ export function createGate(host, initial) {
         panels.push(panel);
       }
       if (next.automation) {
-        box(model, 0, h + 0.21, -1.4, 0.045, 0.045, 2.5, aluminium);
-        box(model, 0, h + 0.17, -2.55, 0.28, 0.16, 0.38, black);
-        box(model, 0, h + 0.08, -2.55, 0.2, 0.025, 0.24, aluminium);
+        box(model, 0, h + 0.25, -(h + 0.8) / 2 - 0.7, 0.045, 0.045, h + 0.8, aluminium);
+        box(model, 0, h + 0.17, -h - 1.3, 0.28, 0.16, 0.38, black);
+        box(model, 0, h + 0.08, -h - 1.3, 0.2, 0.025, 0.24, aluminium);
       }
     } else {
       posts();
@@ -254,18 +266,16 @@ export function createGate(host, initial) {
     resize();
   }
   function pose(progress) {
+    opening = progress;
     const h = config.height / 1000, w = config.width / 1000, radius = 0.38, arc = Math.PI * radius / 2;
     const sliding = config.type === 'sliding', garage = config.type === 'garage';
     const distance = Math.max(h * 2.7, (garage ? (w + 1.5) * 1.8 : w * (sliding ? 2.45 + progress * 1.3 : 2.1)) / camera.aspect);
     const focus = sliding ? -w * progress * 0.5 : 0;
-    camera.position.set(focus + w * 0.35, h * 1.05, distance);
+    camera.position.set(focus + w * 0.35, h * (garage ? 1.05 - progress * 0.5 : 1.05), distance);
     camera.lookAt(focus, h * 0.46, -0.08);
     for (const panel of panels) {
-      const travel = panel.userData.base + progress * (h + arc);
-      const angle = Math.min(Math.PI / 2, Math.max(0, (travel - h) / radius));
-      panel.position.set(0, travel <= h ? travel : h + radius * Math.sin(angle),
-        travel <= h ? 0 : -radius * (1 - Math.cos(angle)) - Math.max(0, travel - h - arc));
-      panel.rotation.x = -angle;
+      const p = sectionalPosition(panel.userData.base + progress * (h + 0.1 - radius + arc), h);
+      panel.position.set(0, p.y, p.z); panel.rotation.x = -p.angle;
     }
     if (leaf) leaf.position.x = -progress * w * 1.02;
     for (const hinge of hinges) hinge.rotation.y = hinge.userData.side * progress * 1.35;
@@ -280,7 +290,7 @@ export function createGate(host, initial) {
     host.classList.add('is-3d');
     Object.assign(canvas.dataset, { frames: String(renderer.info.render.frame), calls: String(renderer.info.render.calls),
       triangles: String(renderer.info.render.triangles), textures: String(renderer.info.memory.textures),
-      cpuMs: cpuMs.toFixed(2), shadowSize: String(shadowSize), geometries: String(renderer.info.memory.geometries) });
+      cpuMs: cpuMs.toFixed(2), shadowSize: String(shadowSize), geometries: String(renderer.info.memory.geometries), opening: opening.toFixed(4) });
   }
   function resize() {
     if (disposed || lost) return;
