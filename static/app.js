@@ -163,6 +163,7 @@ function allows3d() {
 const gateObserver = new IntersectionObserver(entries => {
   for (const entry of entries) {
     const host = entry.target;
+    if (!host.isConnected) { gateObserver.unobserve(host); continue; }
     if (!entry.isIntersecting || host.dataset.loading || gateViews.has(host) || !allows3d()) continue;
     host.dataset.loading = 'true';
     host.setAttribute('aria-busy', 'true');
@@ -201,9 +202,72 @@ motionMedia.addEventListener('change', () => {
 
 /* ---------- страницы ---------- */
 const V={};
+const CONFIG_TYPES = {
+  garage: { label: 'Гаражные секционные', category: 'Гаражные ворота', width: [2000, 6000], height: [1800, 3500] },
+  sliding: { label: 'Откатные', category: 'Откатные ворота', width: [2500, 6500], height: [1500, 2500] },
+  swing: { label: 'Распашные', category: 'Распашные ворота', width: [2500, 6000], height: [1500, 2500] },
+};
+const configuration = { type: 'garage', width: 3000, height: 2200, color: '7016', automation: true };
+const median = values => { const sorted = [...values].sort((a, b) => a - b); return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; };
+function configEstimate(config) {
+  const rows = RAW.filter(row => row[0] === config.type);
+  const rate = median(rows.filter(row => !row[9]).map(row => row[5] / (row[2] * row[3] / 1e6)));
+  const surcharge = median(rows.filter(row => row[9]).map(row => Math.max(0, row[5] - rate * row[2] * row[3] / 1e6)));
+  // Area × median non-automated catalog price/m² + median automated-model premium above that rate.
+  return Math.round((rate * config.width * config.height / 1e6 + (config.automation ? surcharge : 0)) / 100) * 100;
+}
+function configProduct() {
+  const sample = PRODUCTS.find(p => p.cat === configuration.type);
+  return { ...sample, w: configuration.width, h: configuration.height, c: COL[configuration.color], col: configuration.color, auto: configuration.automation };
+}
+function configSummary() {
+  return `${CONFIG_TYPES[configuration.type].label}, ${configuration.width}×${configuration.height} мм, ${COL[configuration.color][3]}, автоматика: ${configuration.automation ? 'да' : 'нет'}, ориентировочно от ${rub(configEstimate(configuration))}`;
+}
+V.config = () => crumbs('Конфигуратор') + head('Ваши ворота. В каждой детали.', 'Выберите конструкцию, размер и цвет. Посмотрите, как ворота будут открываться, и получите ориентир по стоимости.') + `
+<section class="wrap configurator">
+  <div class="config-visual"><div id="configPreview">${gateMarkup(configProduct())}</div><p class="preview-hint">Перетаскивайте модель или используйте стрелки · при недоступности 3D показан чертёж</p><p id="configDescription">${esc(configSummary())}</p></div>
+  <div class="config-panel">
+    <form id="configControls" class="form" aria-label="Настройка ворот">
+      <label>Конструкция<select name="type">${Object.entries(CONFIG_TYPES).map(([id, type]) => `<option value="${id}" ${configuration.type === id ? 'selected' : ''}>${type.label}</option>`).join('')}</select></label>
+      <div class="config-dimensions">${['width', 'height'].map(key => `<label>${key === 'width' ? 'Ширина' : 'Высота'}, мм<input type="number" name="${key}" min="${CONFIG_TYPES[configuration.type][key][0]}" max="${CONFIG_TYPES[configuration.type][key][1]}" step="100" value="${configuration[key]}" required><small data-bound="${key}">${CONFIG_TYPES[configuration.type][key].join('–')} мм</small></label>`).join('')}</div>
+      <fieldset class="config-colors"><legend>Цвет покрытия</legend>${Object.entries(COL).map(([id, color]) => `<label class="swatch"><input type="radio" name="color" value="${id}" ${configuration.color === id ? 'checked' : ''}><span style="--swatch:${color[1]}" aria-hidden="true"></span><b>${id === 'wood' ? 'Дуб' : 'RAL ' + id}</b></label>`).join('')}</fieldset>
+      <label class="chk"><input type="checkbox" name="automation" ${configuration.automation ? 'checked' : ''}> Автоматика</label>
+    </form>
+    <div class="config-price"><span class="eyebrow">Предварительная стоимость</span><p id="configPrice" aria-live="polite">ориентировочно от ${rub(configEstimate(configuration))}</p><p class="fine">Площадь × медианная цена за м² из каталога, плюс доплата за автоматику. Не оферта: точная цена после замера.</p><button class="btn btn-main" type="button" data-config-lead>Получить точный расчёт</button></div>
+  </div>
+</section>`;
+function refreshConfig() {
+  const root = document.getElementById('configPreview');
+  if (!root) return;
+  const p = configProduct(), host = root.querySelector('.gate-preview');
+  host.querySelector('.gate-fallback').innerHTML = img(p, true);
+  watchGate(host, { ...gateSettings(p), color: p.c[1] });
+  document.getElementById('configPrice').textContent = `ориентировочно от ${rub(configEstimate(configuration))}`;
+  document.getElementById('configDescription').textContent = configSummary();
+}
+document.addEventListener('input', event => {
+  const form = event.target.closest('#configControls');
+  if (!form) return;
+  configuration.type = form.elements.type.value;
+  configuration.color = form.elements.color.value;
+  configuration.automation = form.elements.automation.checked;
+  for (const key of ['width', 'height']) {
+    const input = form.elements[key], bounds = CONFIG_TYPES[configuration.type][key];
+    input.min = bounds[0]; input.max = bounds[1];
+    configuration[key] = Math.min(bounds[1], Math.max(bounds[0], Number(input.value) || configuration[key]));
+    form.querySelector(`[data-bound="${key}"]`).textContent = bounds.join('–') + ' мм';
+    if (event.target.name === 'type') input.value = configuration[key];
+  }
+  refreshConfig();
+});
+document.addEventListener('change', event => {
+  if (event.target.matches('#configControls input[type=number]')) event.target.value = configuration[event.target.name];
+});
+document.addEventListener('submit', event => { if (event.target.id === 'configControls') event.preventDefault(); });
 V.home=()=>{
   const tabs={day:'Товар дня',sale:'Акции',hit:'Хиты продаж'};
   return `
+<section class="catalog-stats wrap" aria-label="Каталог в цифрах"><div><strong data-count="${CATS.length}">${CATS.length}</strong><span>категорий для вашего проекта</span></div><div><strong data-count="${PRODUCTS.length}">${PRODUCTS.length}</strong><span>моделей в каталоге</span></div><div><strong data-count="${Object.keys(COL).length}">${Object.keys(COL).length}</strong><span>вариантов покрытия</span></div></section>
 <section class="band"><div class="wrap">
   <div class="sec-head"><div><div class="eyebrow">Каталог</div><h2 style="margin-top:6px">Ворота и автоматика</h2></div><a class="link" href="#catalog">Весь каталог →</a></div>
   <div class="tiles">${CATS.map(c=>`<a class="tile" href="#cat-${c.id}"><div class="pic">${catImg(c.id)}</div><div><b>${c.name}</b><small>${c.sub} · ${PRODUCTS.filter(p=>p.cat===c.id).length} товаров</small></div></a>`).join('')}</div>
@@ -257,7 +321,7 @@ V.catalog=(cat)=>{
   if(S.sort==='desc')list=[...list].sort((a,b)=>b.price-a.price);
   const c=CATS.find(x=>x.id===cat);
   const title=cat==='search'?`Поиск: «${esc(S.q)}»`:c?c.name:'Каталог';
-  return crumbs(...(c||cat==='search'?[['Каталог','catalog'],title]:['Каталог']))+head(title)+`
+  return crumbs(...(c||cat==='search'?[['Каталог','catalog'],title]:['Каталог']))+head(title)+`<div class="wrap config-entry"><a class="btn btn-dark" href="#config">Собрать ворота в 3D <span aria-hidden="true">↗</span></a></div>
 <div class="wrap cat-layout">
   <nav class="side" aria-label="Категории"><a href="#catalog" class="${!cat?'on':''}">Все товары<span>${PRODUCTS.length}</span></a>${CATS.map(x=>`<a href="#cat-${x.id}" class="${cat===x.id?'on':''}">${x.name}<span>${PRODUCTS.filter(p=>p.cat===x.id).length}</span></a>`).join('')}</nav>
   <div style="min-width:0">
@@ -470,6 +534,9 @@ function route(){
   document.querySelectorAll('#cbLinks a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));
   if(home)startBanner();else stopBanner();
   closeLayer(); counters(); prepareForms(document.getElementById('app'));
+  cleanGates();
+  const configHost = document.querySelector('#configPreview .gate-preview');
+  if (configHost) watchGate(configHost, gateSettings(configProduct()));
   document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
 }
 function rerender(){
@@ -500,6 +567,7 @@ function drawer(){
   layer.innerHTML=`<div class="drawer" data-close><div class="drawer-in" role="dialog" aria-modal="true" aria-label="Меню">
    <button class="x" type="button" data-close aria-label="Закрыть" style="position:static;justify-self:end">×</button>
    <button class="btn btn-main" type="button" data-modal="calc">Рассчитать стоимость</button>
+   <a class="btn btn-dark" href="#config">Собрать ворота в 3D</a>
    <div><b style="font-family:var(--f-display);font-size:22px">+7 (000) 000-00-00</b><br><button class="link" type="button" data-modal="call" style="font-size:14px">Заказать звонок</button></div>
    <div><h4>Каталог</h4><nav><a href="#catalog">Все товары</a>${CATS.map(c=>`<a href="#cat-${c.id}">${c.name}</a>`).join('')}</nav></div>
    <div><h4>Компания</h4><nav><a href="#about">О компании</a><a href="#production">Производство</a><a href="#partners">Сотрудничество</a><a href="#reviews">Отзывы</a><a href="#news">Новости</a><a href="#requisites">Реквизиты</a></nav></div>
@@ -519,6 +587,15 @@ document.addEventListener('click',e=>{
   const d=t.closest('[data-del]');if(d){delete S.cart[d.dataset.del];save();rerender();return;}
   const tb=t.closest('[data-tab]');if(tb){S.tab=tb.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>{x.classList.toggle('on',x===tb);x.setAttribute('aria-selected',x===tb)});document.getElementById('tabGrid').innerHTML=PRODUCTS.filter(p=>p.flag===S.tab).map(card).join('');return;}
   const mo=t.closest('[data-modal]');if(mo){openModal(mo.dataset.modal);return;}
+  if(t.closest('[data-config-lead]')){
+    modal(calcForm('configLead'),'wide');
+    const form=layer.querySelector('form');
+    form.setAttribute('aria-label','Конфигуратор');
+    form.elements.door.value=CONFIG_TYPES[configuration.type].category;
+    form.elements.opening_size.value=`${configuration.width}×${configuration.height}`;
+    const product=document.createElement('input');product.type='hidden';product.name='product';product.value=configSummary();form.append(product);
+    return;
+  }
   const ci=t.closest('[data-city]');if(ci){S.city=ci.dataset.city;save();counters();document.querySelectorAll('form.lead-form select[name=city]').forEach(select=>{if(!select.dataset.cityEdited)select.value=S.city;});closeLayer();return;}
   if(t.closest('#burger')){drawer();return;}
   if(t.closest('.drawer a'))closeLayer();
@@ -663,7 +740,7 @@ document.getElementById('searchForm').addEventListener('submit',e=>{e.preventDef
 
 /* шапка: меню каталога */
 document.getElementById('catMenu').innerHTML=`<a href="#catalog"><b>Все товары</b></a>`+CATS.map(c=>`<a href="#cat-${c.id}">${c.name}</a>`).join('');
-document.getElementById('cbLinks').innerHTML=CATS.slice(0,6).map(c=>`<a href="#cat-${c.id}">${c.name}</a>`).join('')+`<a href="#sales">Акции</a>`;
+document.getElementById('cbLinks').innerHTML=`<a href="#config">Конфигуратор 3D</a>`+CATS.slice(0,6).map(c=>`<a href="#cat-${c.id}">${c.name}</a>`).join('')+`<a href="#sales">Акции</a>`;
 document.getElementById('fCats').innerHTML=`<a href="#catalog">Каталог</a>`+CATS.map(c=>`<a href="#cat-${c.id}">${c.name}</a>`).join('');
 
 /* ---------- баннер ---------- */
@@ -685,6 +762,11 @@ document.getElementById('bNext').addEventListener('click',()=>show(cur+1));
 ['mouseenter','focusin'].forEach(ev=>banner.addEventListener(ev,()=>{banner.classList.add('paused');stopBanner();}));
 ['mouseleave','focusout'].forEach(ev=>banner.addEventListener(ev,()=>{banner.classList.remove('paused');startBanner();}));
 
-document.querySelectorAll('[data-scene]').forEach(f=>f.insertAdjacentHTML('afterbegin',img(byId(f.dataset.scene),true)));
+document.querySelectorAll('[data-scene]').forEach(figure=>{
+  const p=byId(figure.dataset.scene);
+  figure.removeAttribute('aria-hidden');
+  figure.insertAdjacentHTML('afterbegin',gateMarkup(p));
+  watchGate(figure.querySelector('.gate-preview'),gateSettings(p));
+});
 window.addEventListener('hashchange',route);
 route(); show(0);
