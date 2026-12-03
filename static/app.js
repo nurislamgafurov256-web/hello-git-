@@ -740,8 +740,7 @@ document.addEventListener('submit', async event => {
     if (form.closest('.modal-in')) {
       form.classList.add('is-success');
       box.classList.add('success-box');
-      box.tabIndex = -1;
-      box.focus();
+      form.closest('.modal-in').querySelector('.x').focus();
     }
     form.reset();
     if (form.elements.city) {

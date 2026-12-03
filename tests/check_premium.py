@@ -153,6 +153,12 @@ def main():
         assert response.value.status == 200, response.value.text()
         expect(form.locator('.ok-msg')).to_have_text('Спасибо! Заявка отправлена, мы скоро перезвоним.')
         expect(form).to_have_class(re.compile('is-success'))
+        close = page.locator('#layer .x')
+        expect(close).to_be_focused()
+        for key in ('Tab', 'Shift+Tab', 'Tab'):
+            page.keyboard.press(key)
+            expect(close).to_be_focused()
+        print('Modal success: Close receives focus; Tab and Shift+Tab stay inside the dialog.')
         form.locator('.success-box').evaluate('(el) => Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished))')
         page.screenshot(path=str(OUT / 'premium_success_390.png'), scale='css')
         page.keyboard.press('Escape')
