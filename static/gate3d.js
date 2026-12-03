@@ -1,18 +1,15 @@
 import * as THREE from './vendor/three.module.min.js';
 import { RoomEnvironment } from './vendor/RoomEnvironment.js';
 
-let textures;
-function surfaceTextures() {
-  if (textures) return textures;
+let canvases;
+function surfaceCanvases() {
+  if (canvases) return canvases;
   let seed = 170;
   const random = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
   function texture(size, draw, color = false) {
     const canvas = document.createElement('canvas'); canvas.width = canvas.height = size;
     draw(canvas.getContext('2d'), size);
-    const result = new THREE.CanvasTexture(canvas);
-    result.wrapS = result.wrapT = THREE.RepeatWrapping;
-    if (color) result.colorSpace = THREE.SRGBColorSpace;
-    return result;
+    return { canvas, color };
   }
   function noise(context, size, base, spread) {
     const pixels = context.createImageData(size, size);
@@ -22,7 +19,7 @@ function surfaceTextures() {
     }
     context.putImageData(pixels, 0, 0);
   }
-  textures = {
+  canvases = {
     coat: texture(256, (context, size) => noise(context, size, 130, 75)),
     plaster: texture(256, (context, size) => noise(context, size, 180, 55)),
     paving: texture(512, (context, size) => {
@@ -45,6 +42,15 @@ function surfaceTextures() {
       context.fillStyle = gradient; context.fillRect(0, 0, size, size);
     }, true),
   };
+  return canvases;
+}
+function surfaceTextures() {
+  const textures = Object.fromEntries(Object.entries(surfaceCanvases()).map(([name, {canvas, color}]) => {
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    if (color) texture.colorSpace = THREE.SRGBColorSpace;
+    return [name, texture];
+  }));
   textures.paving.repeat.set(6, 6);
   return textures;
 }
@@ -67,7 +73,7 @@ export function createGate(host, initial) {
     try { environment = pmrem.fromScene(room, 0.04); scene.environment = environment.texture; }
     finally { room.dispose(); pmrem.dispose(); }
   }
-  illuminate(); scene.environmentIntensity = 0.65;
+  scene.environmentIntensity = 0.65;
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
   scene.add(new THREE.HemisphereLight(0xc4daef, 0x31343b, 0.65));
   const keyLight = new THREE.DirectionalLight(0xffefd9, 3.2);
@@ -317,11 +323,14 @@ export function createGate(host, initial) {
   handlers.forEach(([name, handler]) => canvas.addEventListener(name, handler));
   document.addEventListener('visibilitychange', schedule);
   function dispose() {
+    if (disposed) return;
     disposed = true; cancelAnimationFrame(frame); observer.disconnect(); dimensions.disconnect();
     document.removeEventListener('visibilitychange', schedule);
     handlers.forEach(([name, handler]) => canvas.removeEventListener(name, handler));
-    clearModel(); environment.dispose(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); host.classList.remove('is-3d');
+    clearModel(); scene.background = null; scene.environment = null;
+    Object.values(surface).forEach(texture => texture.dispose());
+    keyLight.shadow.dispose(); environment?.dispose(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); host.classList.remove('is-3d');
   }
-  try { update(initial); host.append(canvas); } catch (error) { dispose(); throw error; }
+  try { illuminate(); update(initial); host.append(canvas); } catch (error) { dispose(); throw error; }
   return { update, dispose };
 }

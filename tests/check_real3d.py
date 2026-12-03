@@ -9,6 +9,47 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 
+def check_context_lifecycle(browser, base):
+    context = browser.new_context(viewport={'width': 390, 'height': 1100})
+    context.add_init_script('''
+      window.contexts=[];
+      const get=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(type,...args){
+        const gl=get.call(this,type,...args);
+        if(type==='webgl2'&&gl&&!contexts.includes(gl))contexts.push(gl);
+        return gl;
+      };
+      Object.defineProperty(navigator,'connection',{value:Object.assign(new EventTarget(),{effectiveType:'3g',downlink:.8,saveData:false})});
+    ''')
+    page = context.new_page()
+    page.goto(base + '/#catalog')
+    page.evaluate('''async()=>{
+      const T=await import('/static/vendor/three.module.min.js');
+      window.surfaces=[];
+      const add=T.EventDispatcher.prototype.addEventListener;
+      T.EventDispatcher.prototype.addEventListener=function(type,fn){
+        if(this.isCanvasTexture&&!surfaces.includes(this))surfaces.push(this);
+        return add.call(this,type,fn);
+      };
+    }''')
+    for _ in range(5):
+        page.evaluate("location.hash='home'")
+        expect(page.locator('#banner')).to_be_visible()
+        for _ in range(2):
+            page.evaluate("location.hash='config'")
+            expect(page.locator('#configPreview canvas')).to_have_attribute('data-frames', re.compile(r'\d+'), timeout=30000)
+            assert page.evaluate('contexts.filter(gl=>!gl.isContextLost()).length') == 1
+            assert page.locator('.gate-canvas').count() == 1
+            page.evaluate("location.hash='catalog'")
+            expect(page.locator('#configPreview')).to_have_count(0)
+            assert page.evaluate('contexts.every(gl=>gl.isContextLost())')
+            assert page.evaluate('surfaces.every(texture=>!texture._listeners?.dispose?.length)')
+            assert page.locator('.gate-canvas').count() == 0
+    assert page.evaluate('new Set(surfaces.map(texture=>texture.image)).size') == 5
+    context.close()
+    print('Context lifecycle: 5 home/config/catalog/config rounds; at most 1 live context/canvas, 0 after leaving; no retained texture listeners; 5 cached canvases.')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('phase', choices=('before', 'after'))
@@ -56,6 +97,8 @@ def main():
                         page.locator('#configPreview .gate-preview').screenshot(path=str(out / 'real3d_restored_garage_390.png'), scale='css')
                         print('Context loss: SVG restored; context restoration rebuilds PMREM and renders the model again.')
                 context.close()
+        if args.phase == 'after':
+            check_context_lifecycle(browser, base)
         browser.close()
     print(json.dumps(results, ensure_ascii=False, indent=2))
     print('Console errors:', errors)
