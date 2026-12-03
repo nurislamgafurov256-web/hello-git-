@@ -35,6 +35,7 @@ export function createGate(host, initial) {
   }
   function update(next) {
     config = next;
+    canvas.setAttribute('aria-label', `${{garage:'Секционные',sliding:'Откатные',swing:'Распашные'}[next.type]} ворота, ${next.width} на ${next.height} мм. Перетаскивайте или используйте стрелки для поворота.`);
     clearModel();
     panels = []; hinges = []; leaf = null;
     model = new THREE.Group();
@@ -89,6 +90,9 @@ export function createGate(host, initial) {
   }
   function pose(progress) {
     const h = config.height / 1000, radius = 0.38, arc = Math.PI * radius / 2;
+    const w = config.width / 1000, sliding = config.type === 'sliding';
+    camera.position.set(w * 0.24, h * 1.02, Math.max(h * 2.5, w * (sliding ? 2.5 + progress : 1.7) / camera.aspect));
+    camera.lookAt(sliding ? -w * (0.12 + progress * 0.32) : 0, h * 0.5, -0.2);
     for (const panel of panels) {
       const distance = panel.userData.base + progress * (h + arc);
       const angle = Math.min(Math.PI / 2, Math.max(0, (distance - h) / radius));
@@ -106,10 +110,6 @@ export function createGate(host, initial) {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    const w = config.width / 1000, h = config.height / 1000;
-    const distance = Math.max(h * 2.5, w * (config.type === 'sliding' ? 2.05 : 1.45) / camera.aspect);
-    camera.position.set(w * 0.24, h * 1.02, distance);
-    camera.lookAt(config.type === 'sliding' ? -w * 0.16 : 0, h * 0.5, -0.2);
     pose((1 - Math.cos(elapsed * Math.PI / 8)) / 2);
     renderer.render(scene, camera);
   }

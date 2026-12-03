@@ -391,6 +391,9 @@ h2{font-size:clamp(26px,3.2vw,38px);letter-spacing:-.025em}
 .btn-main{box-shadow:0 8px 24px -12px rgba(4,110,210,.6)}
 .btn-main:hover{box-shadow:0 12px 30px -10px rgba(4,110,210,.45)}
 .hero-config{color:#B8D9FF;font-weight:600;gap:12px;text-underline-offset:5px}
+.scene{aspect-ratio:1.15}
+.cb-links{overflow-x:auto;scrollbar-width:none}
+.cb-links a{flex-shrink:0}
 .catalog-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding-block:36px;border-bottom:1px solid var(--line);gap:24px}
 .catalog-stats>div{display:flex;align-items:center;gap:18px;min-width:0}
 .catalog-stats strong{font:700 clamp(30px,4vw,46px)/1 var(--f-display);font-variant-numeric:tabular-nums;min-width:1.5em;letter-spacing:-.04em}

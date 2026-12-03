@@ -208,11 +208,11 @@ const CONFIG_TYPES = {
   swing: { label: 'Распашные', category: 'Распашные ворота', width: [2500, 6000], height: [1500, 2500] },
 };
 const configuration = { type: 'garage', width: 3000, height: 2200, color: '7016', automation: true };
-const median = values => { const sorted = [...values].sort((a, b) => a - b); return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; };
+const median = values => { if (!values.length) return 0; const sorted = [...values].sort((a, b) => a - b); return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2; };
 function configEstimate(config) {
   const rows = RAW.filter(row => row[0] === config.type);
-  const rate = median(rows.filter(row => !row[9]).map(row => row[5] / (row[2] * row[3] / 1e6)));
-  const surcharge = median(rows.filter(row => row[9]).map(row => Math.max(0, row[5] - rate * row[2] * row[3] / 1e6)));
+  const rate = median(rows.filter(row => !row[8]).map(row => row[5] / (row[2] * row[3] / 1e6)));
+  const surcharge = median(rows.filter(row => row[8]).map(row => Math.max(0, row[5] - rate * row[2] * row[3] / 1e6)));
   // Area × median non-automated catalog price/m² + median automated-model premium above that rate.
   return Math.round((rate * config.width * config.height / 1e6 + (config.automation ? surcharge : 0)) / 100) * 100;
 }
@@ -787,10 +787,12 @@ document.querySelectorAll('[data-scene]').forEach(figure=>{
   watchGate(figure.querySelector('.gate-preview'),gateSettings(p));
 });
 
+const revealTargets = new Set();
 const revealObserver = new IntersectionObserver(entries => {
   for (const entry of entries) if (entry.isIntersecting) {
     const element = entry.target;
     element.classList.add('is-visible'); revealObserver.unobserve(element);
+    revealTargets.delete(element);
     if (element.dataset.count) {
       const total = Number(element.dataset.count), start = performance.now();
       function count(now) {
@@ -803,9 +805,11 @@ const revealObserver = new IntersectionObserver(entries => {
   }
 }, { threshold: 0.08 });
 function enhanceMotion(root) {
+  for (const element of revealTargets) if (!element.isConnected) { revealObserver.unobserve(element); revealTargets.delete(element); }
   if (motionMedia.matches) return;
   root.querySelectorAll('section.band,.pcard,[data-count]').forEach(element => {
     if (!element.dataset.count) element.classList.add('reveal');
+    revealTargets.add(element);
     revealObserver.observe(element);
   });
 }
