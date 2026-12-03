@@ -419,7 +419,20 @@ function route(){
   closeLayer(); counters(); prepareForms(document.getElementById('app'));
   document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
 }
-function rerender(){const y=scrollY;const h=location.hash;route();scrollTo(0,y);}
+function rerender(){
+  const y=scrollY;
+  const form=location.hash==='#cart'&&document.querySelector('#app form.lead-form');
+  const values=form?Array.from(form.elements).filter(input=>input.name&&input.name!=='token').map(input=>({name:input.name,value:input.value,checked:input.checked,cityEdited:input.dataset.cityEdited})):[];
+  route();
+  const restored=location.hash==='#cart'&&document.querySelector('#app form.lead-form');
+  if(restored)values.forEach(saved=>{
+    const input=restored.elements.namedItem(saved.name);
+    if(!input)return;
+    if(input.type==='checkbox')input.checked=saved.checked;else input.value=saved.value;
+    if(saved.cityEdited)input.dataset.cityEdited=saved.cityEdited;
+  });
+  scrollTo(0,y);
+}
 
 /* ---------- слои: модалки, меню, уведомления ---------- */
 const layer=document.getElementById('layer');

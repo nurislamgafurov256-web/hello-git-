@@ -80,6 +80,32 @@ def check_city(page):
     print(f'City: rendered default follows header (Москва), submitted {PHONE}; explicit Уфа survives header change.')
 
 
+def check_cart_details(page):
+    page.evaluate('() => { S.cart = {1001: 1, 1002: 1}; save(); }')
+    page.goto(BASE + '/#cart')
+    form = page.locator('form.lead-form')
+    form.locator('[name=name]').fill('Проверка заказа')
+    form.locator('[name=phone]').fill(PHONE)
+    form.locator('[name=city]').select_option(label='Уфа')
+    form.locator('[name=comment]').fill('Доставить после 18:00 <без потерь>')
+    form.locator('[name=installation]').uncheck()
+    form.locator('[name=consent]').check()
+    for selector in ('[data-qty="1001"][data-d="1"]', '[data-del="1002"]'):
+        page.locator(selector).click()
+        assert form.locator('[name=name]').input_value() == 'Проверка заказа'
+        assert form.locator('[name=phone]').input_value().replace(' ', '').replace('(', '').replace(')', '').replace('-', '') == PHONE
+        assert form.locator('[name=city]').input_value() == 'Уфа'
+        assert form.locator('[name=comment]').input_value() == 'Доставить после 18:00 <без потерь>'
+        assert not form.locator('[name=installation]').is_checked()
+        assert form.locator('[name=consent]').is_checked()
+    choose_header_city(page, 'Казань')
+    assert form.locator('[name=city]').input_value() == 'Уфа'
+    data = form.evaluate('(form) => leadPayload(form)')
+    assert 'арт. 1001 × 2 =' in data['cart_items'] and '1002' not in data['cart_items']
+    submit_form(page, form)
+    print('Cart: name, phone, city override, comment, installation and consent survive quantity/removal; updated order submitted.')
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -93,6 +119,7 @@ def main():
         check_product_choice(page)
         check_large_cart(page)
         check_city(page)
+        check_cart_details(page)
         browser.close()
 
 
