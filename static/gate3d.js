@@ -60,10 +60,14 @@ export function createGate(host, initial) {
   canvas.className = 'gate-canvas'; canvas.tabIndex = 0; canvas.setAttribute('role', 'img');
   canvas.textContent = 'Объёмная модель ворот; тип, размер и цвет указаны рядом с изображением.';
   const surface = surfaceTextures(), scene = new THREE.Scene(); scene.background = surface.studio;
-  const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
-  const environment = pmrem.fromScene(room, 0.04);
-  scene.environment = environment.texture; scene.environmentIntensity = 0.65;
-  room.dispose(); pmrem.dispose();
+  let environment;
+  function illuminate() {
+    environment?.dispose();
+    const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
+    try { environment = pmrem.fromScene(room, 0.04); scene.environment = environment.texture; }
+    finally { room.dispose(); pmrem.dispose(); }
+  }
+  illuminate(); scene.environmentIntensity = 0.65;
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
   scene.add(new THREE.HemisphereLight(0xc4daef, 0x31343b, 0.65));
   const keyLight = new THREE.DirectionalLight(0xffefd9, 3.2);
@@ -261,7 +265,9 @@ export function createGate(host, initial) {
     for (const hinge of hinges) hinge.rotation.y = hinge.userData.side * progress * 1.35;
   }
   function render() {
-    if (disposed || lost) return;
+    if (disposed || lost || document.hidden) return;
+    const bounds = host.getBoundingClientRect();
+    if (!bounds.width || !bounds.height || bounds.bottom <= 0 || bounds.top >= innerHeight || bounds.right <= 0 || bounds.left >= innerWidth) return;
     renderer.info.reset();
     const start = performance.now(); renderer.render(scene, camera);
     cpuMs = cpuMs ? cpuMs * 0.9 + (performance.now() - start) * 0.1 : performance.now() - start;
@@ -306,7 +312,7 @@ export function createGate(host, initial) {
     targetX = THREE.MathUtils.clamp(targetX + (event.key === 'ArrowUp' ? -0.1 : event.key === 'ArrowDown' ? 0.1 : 0), -0.25, 0.25);
   }
   function contextLost(event) { event.preventDefault(); lost = true; host.classList.remove('is-3d'); schedule(); }
-  function contextRestored() { lost = false; resize(); schedule(); }
+  function contextRestored() { illuminate(); lost = false; resize(); schedule(); }
   const handlers = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up], ['keydown', key], ['webglcontextlost', contextLost], ['webglcontextrestored', contextRestored]];
   handlers.forEach(([name, handler]) => canvas.addEventListener(name, handler));
   document.addEventListener('visibilitychange', schedule);

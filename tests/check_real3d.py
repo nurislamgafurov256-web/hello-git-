@@ -47,6 +47,14 @@ def main():
                     assert int(stats['textures']) <= 12, stats
                     assert int(stats['geometries']) <= 40, stats
                     assert int(stats['shadowSize']) <= (512 if width == 390 else 1024), stats
+                    if kind == 'garage' and width == 390:
+                        page.evaluate('() => {window.gateLoss = document.querySelector("#configPreview canvas").getContext("webgl2").getExtension("WEBGL_lose_context");window.gateLoss.loseContext();}')
+                        fallback = page.locator('#configPreview .gate-fallback')
+                        expect(fallback).to_be_visible()
+                        page.evaluate('() => {delete document.hidden;document.dispatchEvent(new Event("visibilitychange"));window.gateLoss.restoreContext();}')
+                        expect(fallback).to_be_hidden(timeout=30000)
+                        page.locator('#configPreview .gate-preview').screenshot(path=str(out / 'real3d_restored_garage_390.png'), scale='css')
+                        print('Context loss: SVG restored; context restoration rebuilds PMREM and renders the model again.')
                 context.close()
         browser.close()
     print(json.dumps(results, ensure_ascii=False, indent=2))
