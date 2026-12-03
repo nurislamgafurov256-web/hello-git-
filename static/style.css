@@ -353,3 +353,29 @@ footer{background:var(--steel-2);color:var(--steel-ink);font-size:14px}
 }
 
 .skip-link{position:absolute;left:16px;top:-80px;z-index:999;background:#fff;padding:12px;color:#141b22}.skip-link:focus{top:10px}.honeypot{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}.lead-consent{display:flex!important;align-items:flex-start;gap:8px;font-size:12px!important;font-weight:400!important}.lead-consent input{width:auto!important;margin-top:4px}.lead-consent a{text-decoration:underline}.ok-msg.error{background:#fff0ed;color:#9c2920}noscript .form{max-width:640px;margin:auto}noscript .consent{display:flex;gap:8px}noscript input[type=checkbox]{width:auto}.field-error{color:#9c2920;font-size:13px}
+
+a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
+button{min-width:44px;min-height:44px}
+a,button,summary{touch-action:manipulation}
+.search,.form,.form label{min-width:0}
+.crumbs{align-items:center}
+.crow .pname{display:block}
+.contact-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+footer{padding-bottom:env(safe-area-inset-bottom,0px)}
+.search input{min-width:0;font-size:16px}
+.toolbar select{min-width:0;max-width:100%;font-size:16px}
+.crow{grid-template-columns:84px minmax(0,1fr) auto auto 44px}
+.form input,.form select,.form textarea{min-width:0;max-width:100%;font-size:16px}
+.form :is(.chk,.lead-consent){min-height:44px}
+.modal{padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.modal-in{max-height:calc(100vh - 32px);max-height:calc(100dvh - max(16px,env(safe-area-inset-top,0px)) - max(16px,env(safe-area-inset-bottom,0px)));overscroll-behavior:contain}
+.city-list button{min-width:0;overflow-wrap:anywhere}
+@media (max-width:600px){
+  .contact-cards{grid-template-columns:1fr}
+  .hm .wrap{gap:4px;padding-inline:max(8px,env(safe-area-inset-left,0px)) max(8px,env(safe-area-inset-right,0px))}
+  .logo-wordmark{width:clamp(104px,30vw,142px)}
+  .crow{grid-template-columns:44px minmax(0,1fr) 44px;grid-template-areas:"p n d" "q q s";gap:10px 8px}
+  .crow .pic{width:44px;height:44px}
+  .crow .pname{overflow-wrap:anywhere}
+  .crow .lsum{justify-self:end;white-space:nowrap}
+}

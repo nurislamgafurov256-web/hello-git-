@@ -118,7 +118,7 @@ def test_russian_phone_formats(site, telegram, phone, normalized):
         assert db.execute('SELECT phone FROM leads').fetchone() == (normalized,)
 
 
-@pytest.mark.parametrize('phone', ['+8 999 123 45 67', '+9991234567', '8 999 123 45 67 доб. 2',
+@pytest.mark.parametrize('phone', ['+380501234567', '+12025550123', '+8 999 123 45 67', '+9991234567', '8 999 123 45 67 доб. 2',
                                   '8 999 123 45 67 / 8 495 123 45 67', '79991234+567'])
 def test_phone_errors_do_not_silently_change_a_number(site, telegram, phone):
     response = site[0].post('/api/lead', json={**payload(), 'phone': phone})

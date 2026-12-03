@@ -19,6 +19,17 @@ def check_phone(page):
         assert phone.input_value() == '+7 (999) 123-45-67', (number, phone.input_value())
     phone.fill('8123456789')
     assert phone.input_value() == '+7 (812) 345-67-89'
+    for number in ('+380501234567', '+12025550123'):
+        phone.fill('')
+        phone.press_sequentially(number)
+        assert phone.input_value() == number
+        assert not phone.evaluate('(input) => input.checkValidity()')
+        phone.fill(number)
+        assert phone.input_value() == number
+        assert not phone.evaluate('(input) => input.checkValidity()')
+    phone.fill('+79991234567')
+    assert phone.evaluate('(input) => input.checkValidity()')
+    print('Russian-only UI: typed/pasted +380 and +1 remain unchanged and invalid; +7 accepted.')
     phone.fill('+7 (999) ')
     phone.press('End')
     phone.press('Backspace')

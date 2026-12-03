@@ -376,7 +376,7 @@ V.reviews=()=>crumbs(['Компания','about'],'Отзывы')+head('Отзы
 V.news=()=>crumbs(['Компания','about'],'Новости')+head('Новости')+`<div class="wrap" style="padding-bottom:64px"><div class="empty"><b>Новостей пока нет</b><span class="muted">Здесь будут акции, новые товары и выполненные объекты.</span></div></div>`;
 V.requisites=()=>crumbs(['Компания','about'],'Реквизиты')+head('Реквизиты')+`<div class="wrap" style="padding-bottom:64px"><table class="specs" style="max-width:680px"><tbody>${[['Полное наименование','уточняется'],['ИНН','—'],['КПП','—'],['ОГРН / ОГРНИП','—'],['Юридический адрес','—'],['Банк','—'],['Р/с','—'],['К/с','—'],['БИК','—']].map(r=>`<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</tbody></table></div>`;
 V.contacts=()=>crumbs('Контакты')+head('Контакты')+`<div class="wrap split" style="padding-bottom:64px;align-items:start">
- <div class="cards3" style="grid-template-columns:1fr 1fr">${[['Телефон','+7 (000) 000-00-00'],['WhatsApp / Telegram','+7 (000) 000-00-00'],['Почта','info@название.рф'],['Режим работы','пн–сб 9:00–18:00'],['Адрес','г. Казань, адрес уточняется'],['Соцсети','ссылки добавим позже']].map(c=>`<div class="box"><span class="muted" style="font-size:13px">${c[0]}</span><b style="font-size:17px">${c[1]}</b></div>`).join('')}</div>
+ <div class="cards3 contact-cards">${[['Телефон','+7 (000) 000-00-00'],['WhatsApp / Telegram','+7 (000) 000-00-00'],['Почта','info@название.рф'],['Режим работы','пн–сб 9:00–18:00'],['Адрес','г. Казань, адрес уточняется'],['Соцсети','ссылки добавим позже']].map(c=>`<div class="box"><span class="muted" style="font-size:13px">${c[0]}</span><b style="font-size:17px">${c[1]}</b></div>`).join('')}</div>
  ${leadForm('Напишите нам','ct')}</div>`;
 
 /* заявка на расчёт стоимости */
@@ -500,6 +500,8 @@ function prepareForms(root) {
     form.elements.name.maxLength = 250;
     form.elements.name.autocomplete = 'name';
     form.elements.phone.autocomplete = 'tel';
+    form.elements.phone.pattern = '\\+7 \\(\\d{3}\\) \\d{3}-\\d{2}-\\d{2}';
+    form.elements.phone.title = 'Российский номер: +7 (999) 123-45-67';
     const product = location.hash.startsWith('#item-') ? byId(location.hash.slice(6)) : null;
     if (product && form.elements.door) {
       const category = CATS.find(cat => cat.id === product.cat).name;
@@ -518,6 +520,12 @@ document.addEventListener('input', event => {
   const input = event.target;
   if (!input.matches('input[type=tel]')) return;
   let digits = input.value.replace(/\D/g, '');
+  input.setCustomValidity('');
+  if ((input.value.startsWith('+') && digits && !input.value.startsWith('+7')) || digits.length > 11 ||
+      (!input.value.startsWith('+') && digits.length === 11 && !/^[78]/.test(digits))) {
+    input.setCustomValidity('Укажите российский номер с кодом +7 или 8 и десятью цифрами.');
+    return;
+  }
   if (!digits) {
     input.value = input.value.includes('+') ? '+' : '';
     return;
