@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 SIZES = [(320, 844), (360, 844), (390, 844), (414, 896), (768, 1024),
@@ -24,6 +24,56 @@ METRICS = """() => {
     outside: [...document.querySelectorAll('body *')].filter(visible).filter(el => el.getBoundingClientRect().right > innerWidth + 1)
       .slice(0, 8).map(el => [el.tagName, el.className])};
 }"""
+
+TAB_METRICS = """() => {
+  const boxes = [...document.querySelectorAll('.side a')].map(el => {
+    const range = document.createRange(); range.selectNodeContents(el);
+    return {label: el.textContent, box: el.getBoundingClientRect().toJSON(), text: range.getBoundingClientRect().toJSON()};
+  });
+  const intersects = (a,b) => Math.min(a.right,b.right)-Math.max(a.left,b.left)>.5 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>.5;
+  const overlaps = [];
+  for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
+    if(intersects(boxes[i].box,boxes[j].box)||intersects(boxes[i].text,boxes[j].text))overlaps.push([boxes[i].label,boxes[j].label]);
+  }
+  const overflow = boxes.filter(({box,text}) => text.left<box.left-.5||text.right>box.right+.5).map(x=>x.label);
+  const nav = document.querySelector('.side');
+  return {count: boxes.length, overlaps, overflow, scrollable: nav.scrollWidth>nav.clientWidth,
+    gutter: innerWidth-document.documentElement.clientWidth};
+}"""
+
+
+def check_category_tabs(page):
+    metrics = page.evaluate(TAB_METRICS)
+    assert metrics['count'] > 1
+    assert not metrics['overlaps'] and not metrics['overflow'], metrics
+    return metrics
+
+
+def check_classic_tabs(playwright, base, out):
+    browser = playwright.chromium.launch(executable_path=os.getenv('CHROME_BIN', '/home/ubuntu/.local/bin/google-chrome'),
+                                         headless=True, ignore_default_args=['--hide-scrollbars'], args=['--no-sandbox'])
+    page = browser.new_page(reduced_motion='reduce')
+    page.goto(base + '/#catalog')
+    page.evaluate('document.fonts.ready')
+    widths = sorted({width for width, _ in SIZES} | set(range(769, 801)))
+    results = {}
+    for width in widths:
+        page.set_viewport_size({'width': width, 'height': 1000})
+        for route in ('catalog', 'cat-sliding'):
+            page.goto(base + '/#' + route)
+            expect(page.locator('.side a.on')).to_have_attribute('href', '#' + route)
+            page.evaluate('document.documentElement.style.overflowY="scroll"')
+            metrics = check_category_tabs(page)
+            assert metrics['gutter'] > 0, metrics
+            if width <= 960:
+                assert metrics['scrollable'], metrics
+                assert page.locator('.side').evaluate('(el)=>{el.scrollLeft=el.scrollWidth;const moved=el.scrollLeft>0;el.scrollLeft=0;return moved}')
+            results[f'{route}/{width}'] = metrics
+            if route == 'catalog' and width in (790, 390, 1440):
+                page.screenshot(path=str(out / f'tabs_fix_{width}.png'))
+    browser.close()
+    (out / 'tabs_classic_results.json').write_text(json.dumps(results, ensure_ascii=False, indent=2))
+    print(f'Category tabs: catalog/category at {len(widths)} widths including every pixel 769–800; classic scrollbar reserved; no box/text overlaps or label overflow; horizontal scrolling works.')
 
 
 def main():
@@ -55,6 +105,8 @@ def main():
                 if name in ('modal', 'city', 'menu'):
                     page.evaluate('name => name === "menu" ? drawer() : openModal(name === "city" ? "city" : "calc")', name)
                 metrics = page.evaluate(METRICS)
+                if name in ('catalog', 'category') and not args.audit:
+                    check_category_tabs(page)
                 if name == 'home' and not args.audit:
                     film = page.locator('.slide.on .hero-film')
                     assert film.evaluate('(el)=>Math.abs(el.clientWidth/el.clientHeight-1.6)<.02')
@@ -69,6 +121,8 @@ def main():
                 if not args.audit:
                     page.screenshot(path=str(out / f'resp_{name}_{size}.png'))
         browser.close()
+        if not args.audit and not args.extra:
+            check_classic_tabs(playwright, base, out)
     (out / ('responsive_extra_results.json' if args.extra else 'responsive_results.json')).write_text(json.dumps(results, ensure_ascii=False, indent=2))
     print('Route | ' + ' | '.join(str(w) if (w,h)!=(1024,768) else '1024x768' for w,h in SIZES))
     for route, sizes in results.items():

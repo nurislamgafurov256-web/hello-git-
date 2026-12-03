@@ -325,7 +325,7 @@ footer{background:var(--steel-2);color:var(--steel-ink);font-size:14px}
   .cards3,.gallery{grid-template-columns:1fr 1fr}
   .cat-layout{grid-template-columns:1fr}
   .side{position:static;display:flex;overflow-x:auto;gap:4px}
-  .side a{white-space:nowrap}
+  .side a{flex:none;white-space:nowrap}
   .steps{grid-template-columns:1fr 1fr;gap:22px}
   .f-top{grid-template-columns:1fr 1fr}
   .summary{position:static}
@@ -457,7 +457,6 @@ h2{font-size:clamp(26px,3.2vw,38px);letter-spacing:-.025em}
   .slide .wrap{padding-block:44px 100px}
 }
 @media(max-width:600px){
-  .side a{flex-shrink:0}
   .lead-consent input[type=checkbox]{flex:0 0 22px;width:22px!important;height:22px;margin-top:0}
   .search input,.toolbar select{min-height:44px}
   .swatch b{font-size:12px}
