@@ -146,6 +146,59 @@ const leadForm=(title='Вызовите замерщика бесплатно',i
 </form>`;
 const catImg=id=>img(PRODUCTS.find(p=>p.cat===id));
 
+const gateViews = new Map();
+const gateOptions = new WeakMap();
+const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
+let gateModule, webglAvailable;
+function allows3d() {
+  if (motionMedia.matches || navigator.connection?.saveData || navigator.deviceMemory < 2) return false;
+  if (webglAvailable === undefined) {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2');
+    webglAvailable = !!gl;
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  return webglAvailable;
+}
+const gateObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    const host = entry.target;
+    if (!entry.isIntersecting || host.dataset.loading || gateViews.has(host) || !allows3d()) continue;
+    host.dataset.loading = 'true';
+    host.setAttribute('aria-busy', 'true');
+    gateModule ||= import('/static/gate3d.js');
+    gateModule.then(module => {
+      if (host.isConnected && allows3d()) gateViews.set(host, module.createGate(host, gateOptions.get(host)));
+    }).catch(() => { host.dataset.fallback = 'true'; }).finally(() => {
+      delete host.dataset.loading;
+      host.removeAttribute('aria-busy');
+      gateObserver.unobserve(host);
+    });
+  }
+}, { threshold: 0.05 });
+function watchGate(host, options) {
+  gateOptions.set(host, options);
+  const view = gateViews.get(host);
+  if (view) view.update(options);
+  else gateObserver.observe(host);
+}
+function cleanGates() {
+  for (const [host, view] of gateViews) if (!host.isConnected) { view.dispose(); gateViews.delete(host); }
+}
+function gateSettings(p) {
+  return { type: p.cat === 'industrial' ? 'garage' : p.cat, width: p.w, height: p.h, color: p.c[1], automation: !!p.auto };
+}
+function gateMarkup(p) {
+  return `<div class="gate-preview" role="group" aria-label="Предпросмотр ворот"><div class="gate-fallback">${img(p, true)}</div><span class="gate-loading" aria-hidden="true">Готовим 3D-модель</span></div>`;
+}
+motionMedia.addEventListener('change', () => {
+  if (motionMedia.matches) {
+    gateViews.forEach(view => view.dispose()); gateViews.clear();
+  } else {
+    document.querySelectorAll('.gate-preview').forEach(host => gateObserver.observe(host));
+  }
+});
+
 /* ---------- страницы ---------- */
 const V={};
 V.home=()=>{
