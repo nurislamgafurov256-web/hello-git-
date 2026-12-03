@@ -131,6 +131,16 @@ def main():
         assert form.locator('[name=opening_size]').input_value() == '4200×2200'
         product = form.locator('[name=product]').input_value()
         assert len(product) <= 240 and '8017' in product and 'ориентировочно от' in product
+        assert form.evaluate('(form) => leadPayload(form).product') == product
+        form.locator('[name=door]').select_option(label='Гаражные ворота')
+        assert form.evaluate('(form) => !("product" in leadPayload(form))')
+        form.locator('[name=door]').select_option(label='Распашные ворота')
+        form.locator('[name=opening_size]').fill('')
+        assert form.evaluate('(form) => !("product" in leadPayload(form))')
+        form.locator('[name=opening_size]').fill('4200×2200')
+        assert form.evaluate('(form) => leadPayload(form).product') == product
+        form.locator('[name=opening_size]').fill('4300×2300')
+        assert form.evaluate('(form) => !("product" in leadPayload(form))')
         # Existing validation: consent and name/phone still required.
         assert not form.evaluate('(form) => form.checkValidity()')
         phone = '+7999' + str(int(time.time()) % 10000000).zfill(7)
@@ -152,6 +162,8 @@ def main():
         messages = httpx.get('http://127.0.0.1:8091/messages').json()
         message = next(item['text'] for item in reversed(messages) if phone in item['text'])
         assert 'Форма: Конфигуратор' in message and 'Распашные ворота' in message
+        assert 'Размер проёма: 4300×2300' in message and 'Товар:' not in message
+        print('Quote edits: unchanged/restored specs retain summary; changed type, empty or changed size omit it; edited lead delivered without stale estimate.')
         print('Mock received:\n' + message)
         context.close()
         for route in ('catalog', 'item-1008', 'cart', 'calc'):

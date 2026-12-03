@@ -596,6 +596,8 @@ document.addEventListener('click',e=>{
     form.setAttribute('aria-label','Конфигуратор');
     form.elements.door.value=CONFIG_TYPES[configuration.type].category;
     form.elements.opening_size.value=`${configuration.width}×${configuration.height}`;
+    form.dataset.configDoor=form.elements.door.value;
+    form.dataset.configOpening=form.elements.opening_size.value;
     const product=document.createElement('input');product.type='hidden';product.name='product';product.value=configSummary();form.append(product);
     return;
   }
@@ -690,6 +692,8 @@ function leadPayload(form) {
   data.form_title = form.getAttribute('aria-label') || form.querySelector('h3').textContent;
   data.city = data.city || S.city;
   data.section = location.hash || '#home';
+  if (form.dataset.configDoor !== undefined &&
+      (data.door !== form.dataset.configDoor || data.opening_size !== form.dataset.configOpening)) delete data.product;
   const product = location.hash.startsWith('#item-') ? byId(location.hash.slice(6)) : null;
   const category = CATS.find(cat => cat.id === location.hash.slice(5));
   if (product) {
