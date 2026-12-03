@@ -1,10 +1,12 @@
 """Optional browser regressions: pip install playwright; python tests/check_frontend.py."""
 import os
+import time
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 BASE = os.getenv('FRONTEND_URL', 'http://127.0.0.1:8094')
+PHONE = '+7999' + str(int(time.time()) % 10000000).zfill(7)
 
 
 def check_phone(page):
@@ -51,6 +53,33 @@ def check_large_cart(page):
     print(f"Largest cart: all catalog items × 999 retained in {len(data['cart_items'])}/2000 characters.")
 
 
+def choose_header_city(page, city):
+    page.locator('header [data-modal=city]').click()
+    page.locator(f'#layer [data-city="{city}"]').click()
+
+
+def submit_form(page, form):
+    form.locator('[name=consent]').check()
+    page.wait_for_timeout(4000)
+    form.locator('button[type=submit]').click()
+    expect(form.locator('.ok-msg')).to_have_text('Спасибо! Заявка отправлена, мы скоро перезвоним.')
+
+
+def check_city(page):
+    page.goto(BASE + '/#home')
+    form = page.locator('form.lead-form')
+    choose_header_city(page, 'Москва')
+    assert form.locator('[name=city]').input_value() == 'Москва'
+    form.locator('[name=name]').fill('Проверка города')
+    form.locator('[name=phone]').press_sequentially(PHONE)
+    submit_form(page, form)
+    form.locator('[name=city]').select_option(label='Уфа')
+    choose_header_city(page, 'Санкт-Петербург')
+    assert form.locator('[name=city]').input_value() == 'Уфа'
+    assert page.locator('#cityName').inner_text() == 'Санкт-Петербург'
+    print(f'City: rendered default follows header (Москва), submitted {PHONE}; explicit Уфа survives header change.')
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -63,6 +92,7 @@ def main():
         check_phone(page)
         check_product_choice(page)
         check_large_cart(page)
+        check_city(page)
         browser.close()
 
 

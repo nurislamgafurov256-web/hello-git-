@@ -453,11 +453,14 @@ document.addEventListener('click',e=>{
   const d=t.closest('[data-del]');if(d){delete S.cart[d.dataset.del];save();rerender();return;}
   const tb=t.closest('[data-tab]');if(tb){S.tab=tb.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>{x.classList.toggle('on',x===tb);x.setAttribute('aria-selected',x===tb)});document.getElementById('tabGrid').innerHTML=PRODUCTS.filter(p=>p.flag===S.tab).map(card).join('');return;}
   const mo=t.closest('[data-modal]');if(mo){openModal(mo.dataset.modal);return;}
-  const ci=t.closest('[data-city]');if(ci){S.city=ci.dataset.city;save();counters();closeLayer();return;}
+  const ci=t.closest('[data-city]');if(ci){S.city=ci.dataset.city;save();counters();document.querySelectorAll('form.lead-form select[name=city]').forEach(select=>{if(!select.dataset.cityEdited)select.value=S.city;});closeLayer();return;}
   if(t.closest('#burger')){drawer();return;}
   if(t.closest('.drawer a'))closeLayer();
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeLayer();});
+document.addEventListener('change', event => {
+  if (event.target.matches('form.lead-form select[name=city]')) event.target.dataset.cityEdited = 'true';
+});
 let formTokenPromise;
 let tokenIssuedAt = 0;
 function getFormToken() {
