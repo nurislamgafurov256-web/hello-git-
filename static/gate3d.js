@@ -126,7 +126,9 @@ export function createGate(host, initial) {
       const result = new THREE.InstancedMesh(shape, finish, transforms.length), dummy = new THREE.Object3D();
       transforms.forEach((t, index) => {
         dummy.position.set(t[0], t[1], t[2]); dummy.scale.set(t[3], t[4], t[5]);
-        dummy.rotation.set(t[6] || 0, t[7] || 0, t[8] || 0); dummy.updateMatrix(); result.setMatrixAt(index, dummy.matrix);
+        dummy.rotation.set(t[6] || 0, t[7] || 0, t[8] || 0); dummy.updateMatrix();
+        if (!dummy.matrix.elements.every(Number.isFinite)) throw new RangeError('Некорректные размеры модели ворот.');
+        result.setMatrixAt(index, dummy.matrix);
       });
       result.castShadow = true; result.receiveShadow = true; parent.add(result); return result;
     }
@@ -232,7 +234,7 @@ export function createGate(host, initial) {
         box(model, -w * 0.48, -0.012, 0.02, w * 2.1, 0.025, 0.035, aluminium);
         for (const y of [0.16, h * 0.77]) {
           box(model, w / 2 + 0.09, y, -0.045, 0.12, 0.035, 0.2, aluminium);
-          box(model, w / 2 + 0.07, y + 0.035, 0.07, 0.1, 0.03, aluminium);
+          box(model, w / 2 + 0.07, y + 0.035, 0.07, 0.035, 0.1, 0.03, aluminium);
         }
         if (next.automation) {
           box(leaf, 0, 0.23, 0.115, w - 0.12, 0.045, 0.04, black);

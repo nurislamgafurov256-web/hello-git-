@@ -125,7 +125,17 @@ def main():
                 page = context.new_page()
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.on('console', lambda message: errors.append(message.text) if message.type == 'error' else None)
-                page.goto(base + '/#config')
+                page.goto(base + '/#catalog')
+                page.evaluate('''async()=>{
+                  const T=await import('/static/vendor/three.module.min.js');
+                  window.instanceChecks=[];
+                  const set=T.InstancedMesh.prototype.setMatrixAt;
+                  T.InstancedMesh.prototype.setMatrixAt=function(i,m){
+                    instanceChecks.push(m.elements.every(Number.isFinite));
+                    return set.call(this,i,m);
+                  };
+                }''')
+                page.evaluate("location.hash='config'")
                 page.evaluate('document.fonts.ready')
                 controls = page.locator('#configControls')
                 controls.locator('[name=type]').select_option(kind)
@@ -141,6 +151,9 @@ def main():
                     page.screenshot(path=str(out / f'real3d_{args.phase}_config_{width}.png'), scale='css')
                 results.append({'type': kind, 'viewport': width, **canvas.evaluate('(el) => ({...el.dataset})')})
                 if args.phase == 'after':
+                    checks = page.evaluate('instanceChecks')
+                    assert checks and all(checks), f'Nonfinite instance matrix in {kind}/{width}'
+                    results[-1]['finiteInstanceMatrices'] = len(checks)
                     stats = results[-1]
                     assert int(stats['calls']) <= 120 and int(stats['triangles']) <= 30000, stats
                     assert int(stats['textures']) <= 12, stats
