@@ -1,6 +1,5 @@
 """Optional integration checks against an isolated app and Telegram stand-in."""
 import gzip
-import hashlib
 import os
 import re
 import time
@@ -8,6 +7,7 @@ from pathlib import Path
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
+from check_hero_video import check_hero
 
 
 BASE = os.getenv('FRONTEND_URL', 'http://127.0.0.1:8094')
@@ -30,21 +30,7 @@ def main():
             executable_path=os.getenv('CHROME_BIN', '/home/ubuntu/.local/bin/google-chrome'), headless=True,
             args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
         )
-        manual = browser.new_context(viewport={'width': 390, 'height': 1100})
-        manual.add_init_script('Object.defineProperty(navigator,"connection",{value:Object.assign(new EventTarget(),{effectiveType:"3g",downlink:0.8,saveData:false})})')
-        slow = manual.new_page()
-        requests = []
-        slow.on('request', lambda request: requests.append(request.url) if 'gate3d' in request.url or 'RoomEnvironment' in request.url or 'three.module' in request.url else None)
-        slow.goto(BASE)
-        slow.wait_for_load_state('networkidle')
-        assert not requests
-        expect(slow.locator('.slide.on .hero-3d')).to_be_visible()
-        slow.locator('.slide.on .hero-3d').click()
-        rendered(slow, '.slide.on .gate-canvas')
-        slow.locator('.b-pause').click()
-        expect(slow.locator('.b-pause')).to_have_attribute('aria-pressed', 'true')
-        manual.close()
-        print('PR 9: slow connection keeps SVG without 3D requests; Show in 3D loads the model; carousel pause remains usable.')
+        check_hero(browser, BASE, OUT)
         errors, violations = [], []
         context = browser.new_context(viewport={'width': 1440, 'height': 1100}, device_scale_factor=3)
         page = context.new_page()
@@ -52,51 +38,14 @@ def main():
         page.on('console', lambda message: errors.append(message.text) if message.type == 'error' else None)
         page.expose_function('reportViolation', lambda value: violations.append(value))
         page.add_init_script("document.addEventListener('securitypolicyviolation',event=>window.reportViolation(event.violatedDirective))")
-        page.goto(BASE)
-        page.locator('.b-pause').click()
-        if page.locator('.slide.on .hero-3d').is_visible():
-            page.locator('.slide.on .hero-3d').click()
-        canvas = rendered(page, '.slide.on .gate-canvas')
-        assert canvas.evaluate('(el) => el.width / el.clientWidth') <= 2.01
-        assert canvas.get_attribute('aria-label') and canvas.text_content()
-        page.evaluate('document.fonts.ready')
-        page.screenshot(path=str(OUT / 'premium_home_1440.png'), scale='css')
-        frames = []
-        for index in range(4):
-            if index:
-                page.wait_for_timeout(1200)
-            frames.append(hashlib.sha256(canvas.screenshot(path=str(OUT / f'premium_anim_{index}.png'), scale='css')).hexdigest())
-        assert len(set(frames)) == 4
-        print('Home: WebGL renders; DPR capped at 2; four animation frames differ.')
-        page.locator('footer').scroll_into_view_if_needed()
-        page.wait_for_timeout(150)
-        paused = canvas.get_attribute('data-frames')
-        page.wait_for_timeout(180)
-        assert canvas.get_attribute('data-frames') == paused
-        page.evaluate('scrollTo(0,0)')
-        page.wait_for_timeout(150)
-        page.evaluate('() => {Object.defineProperty(document,"hidden",{value:true,configurable:true});document.dispatchEvent(new Event("visibilitychange"));}')
-        paused = canvas.get_attribute('data-frames')
-        page.wait_for_timeout(180)
-        assert canvas.get_attribute('data-frames') == paused
-        page.evaluate('() => {delete document.hidden;document.dispatchEvent(new Event("visibilitychange"));}')
-        print('Rendering pauses off-screen and on hidden-document visibility event.')
-        for width in (1440, 390):
-            page.set_viewport_size({'width': width, 'height': 1100 if width == 1440 else 1400})
-            page.evaluate('scrollTo(0,0)')
-            for index in range(3):
-                page.evaluate('(index) => {banner.classList.add("paused");show(index);}', index)
-                if page.locator('.slide.on .hero-3d').is_visible():
-                    page.locator('.slide.on .hero-3d').click()
-                scene = rendered(page, '.slide.on .gate-canvas')
-                page.locator('.slide.on').evaluate('(el) => Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished))')
-                scene.screenshot(path=str(OUT / f'premium_hero_slide_{index}_{width}.png'), scale='css')
-                if index == 0:
-                    page.screenshot(path=str(OUT / f'premium_home_{width}.png'), scale='css')
-        print('Hero: all three slides at 1440/390 have display:none SVG fallbacks after WebGL rendering; six screenshots saved.')
+        requested = []
+        page.on('request', lambda request: requested.append(request.url))
         page.set_viewport_size({'width': 1440, 'height': 1400})
         page.goto(BASE + '/#config')
         canvas = rendered(page, '#configPreview .gate-canvas')
+        assert any('three.module' in url for url in requested)
+        assert not any('/static/video/' in url and '_loop' in url for url in requested)
+        print('Configurator: Three.js loads only in #config; no hero video download on direct config navigation.')
         controls = page.locator('#configControls')
         # Independent calculation from RAW checks the public estimate formula.
         expected = page.evaluate('''() => {
@@ -215,11 +164,11 @@ def main():
         for route in ('catalog', 'item-1008', 'cart', 'calc'):
             isolated = browser.new_context()
             other = isolated.new_page(); requests = []
-            other.on('request', lambda request: requests.append(request.url) if 'gate3d' in request.url or 'three.module' in request.url else None)
+            other.on('request', lambda request: requests.append(request.url) if 'gate3d' in request.url or 'three.module' in request.url or ('/static/video/' in request.url and '_loop' in request.url) else None)
             other.goto(BASE + '/#' + route); other.wait_for_load_state('networkidle')
             assert not requests, (route, requests)
             isolated.close()
-        print('Lazy loading: no gate3d/three requests on direct catalog, product, cart or calc routes.')
+        print('Lazy loading: no gate3d/three/video requests on direct catalog, product, cart or calc routes.')
         for mode in ('reduced', 'saveData', 'lowMemory', 'noWebGL'):
             fallback = browser.new_context(reduced_motion='reduce' if mode == 'reduced' else 'no-preference')
             if mode == 'saveData': fallback.add_init_script('Object.defineProperty(navigator,"connection",{value:Object.assign(new EventTarget(),{saveData:true})})')

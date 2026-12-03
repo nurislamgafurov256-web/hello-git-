@@ -55,6 +55,11 @@ def main():
                 if name in ('modal', 'city', 'menu'):
                     page.evaluate('name => name === "menu" ? drawer() : openModal(name === "city" ? "city" : "calc")', name)
                 metrics = page.evaluate(METRICS)
+                if name == 'home' and not args.audit:
+                    film = page.locator('.slide.on .hero-film')
+                    assert film.evaluate('(el)=>Math.abs(el.clientWidth/el.clientHeight-1.6)<.02')
+                    assert page.locator('#banner canvas,#banner .gate-preview').count() == 0
+                    assert page.locator('#banner video source').count() == 0
                 results.setdefault(name, {})[size] = metrics
                 if name == 'compare' and not args.audit:
                     assert page.locator('.cmp-wrap').evaluate('(el) => {el.scrollLeft=100; const ok=getComputedStyle(el).overflowX === "auto" && (el.scrollWidth <= el.clientWidth || el.scrollLeft > 0); el.scrollLeft=0; return ok;}')
@@ -71,6 +76,7 @@ def main():
     issues = {f'{route}/{size}': m for route, sizes in results.items() for size, m in sizes.items()
               if m['scroll'] > m['width'] or m['taps'] or m['smallInputs']}
     print('Console errors:', errors)
+    print('Hero: 8:5 poster box at every viewport; reduced motion loads no video sources or hero canvas.')
     print('Issue combinations:', len(issues))
     if args.audit:
         for key, metrics in list(issues.items())[:12]:

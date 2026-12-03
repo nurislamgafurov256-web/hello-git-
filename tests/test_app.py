@@ -550,3 +550,38 @@ def test_premium_assets_are_local_and_lazy(site):
     assert 'MIT License' in site[0].get('/static/vendor/three-LICENSE.txt').text
     assert site[0].get('/static/vendor/three.module.min.js').status_code == 200
     assert "script-src 'self'" in site[0].get('/').headers['content-security-policy']
+
+
+@pytest.mark.parametrize('kind', ['sliding', 'garage', 'swing'])
+@pytest.mark.parametrize('suffix,mime', [('loop.mp4', 'video/mp4'), ('loop.webm', 'video/webm'),
+                                       ('loop_720.mp4', 'video/mp4'), ('loop_720.webm', 'video/webm'),
+                                       ('poster.jpg', 'image/jpeg'), ('poster_720.jpg', 'image/jpeg')])
+def test_hero_media_types_ranges_and_cache(site, kind, suffix, mime):
+    client = site[0]
+    url = f'/static/video/blender_{kind}_{suffix}'
+    response = client.get(url, headers={'Accept-Encoding': 'gzip'})
+    assert response.status_code == 200
+    assert response.headers['content-type'] == mime
+    assert 'content-encoding' not in response.headers
+    assert response.headers['accept-ranges'] == 'bytes'
+    assert response.headers['cache-control'] == 'public, max-age=3600, must-revalidate'
+    assert "media-src 'self';" in response.headers['content-security-policy']
+    size = len(response.content)
+    assert int(response.headers['content-length']) == size
+    assert client.head(url).headers['content-length'] == str(size)
+    for value, start, end in [('bytes=0-1023', 0, 1023), ('bytes=-32', size-32, size-1), ('bytes=1024-', 1024, size-1)]:
+        partial = client.get(url, headers={'Range': value, 'Accept-Encoding': 'gzip'})
+        assert partial.status_code == 206
+        assert partial.headers['content-type'] == mime
+        assert partial.headers['content-range'] == f'bytes {start}-{end}/{size}'
+        assert partial.content == response.content[start:end+1]
+        assert 'content-encoding' not in partial.headers
+    assert client.get(url, headers={'If-None-Match': response.headers['etag']}).status_code == 304
+    invalid = client.get(url, headers={'Range': f'bytes={size}-'})
+    assert invalid.status_code == 416 and invalid.headers['content-range'] == f'bytes */{size}'
+    assert client.get(url, headers={'Range': 'bytes=invalid'}).status_code == 400
+
+
+def test_missing_hero_media_is_not_cached(site):
+    response = site[0].get('/static/video/missing.mp4')
+    assert response.status_code == 404 and response.headers['cache-control'] == 'no-cache'

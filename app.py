@@ -50,9 +50,17 @@ def normalize_phone(value):
         return '+7' + digits[1:]
 
 
+class AssetGZipMiddleware(GZipMiddleware):
+    async def __call__(self, scope, receive, send):
+        if scope['type'] == 'http' and scope['path'].startswith('/static/video/'):
+            await self.app(scope, receive, send)
+        else:
+            await super().__call__(scope, receive, send)
+
+
 def create_app(db_path=None):
     app = FastAPI(debug=False, docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
+    app.add_middleware(AssetGZipMiddleware, minimum_size=1024, compresslevel=5)
     secret = os.getenv('SECRET_KEY') or secrets.token_hex(32)
     database = str(db_path or os.getenv('LEADS_DB', ROOT / 'leads.sqlite3'))
     lock = threading.Lock()
@@ -147,13 +155,18 @@ def create_app(db_path=None):
         else:
             request._body = body
             response = await call_next(request)
+        if request.url.path.startswith('/static/video/') and response.status_code == 416:
+            content_range = response.headers.get('Content-Range', '')
+            if content_range.startswith('*/'):
+                response.headers['Content-Range'] = 'bytes ' + content_range
         response.headers.update({
-            'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff',
             'Referrer-Policy': 'strict-origin-when-cross-origin',
             'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
             'Strict-Transport-Security': 'max-age=31536000',
-            'Cache-Control': 'no-store' if request.url.path == '/' or request.url.path.startswith('/api/') else 'no-cache',
+            'Cache-Control': ('no-store' if request.url.path == '/' or request.url.path.startswith('/api/') else
+                              'public, max-age=3600, must-revalidate' if request.url.path.startswith('/static/video/') and response.status_code in (200, 206, 304) else 'no-cache'),
         })
         return response
 

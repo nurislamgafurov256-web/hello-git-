@@ -150,10 +150,6 @@ const gateViews = new Map();
 const gateOptions = new WeakMap();
 const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
 let gateModule, webglAvailable;
-function canAutoLoadHero() {
-  const connection = navigator.connection;
-  return connection?.effectiveType === '4g' && connection.downlink >= 1.5;
-}
 function accepts3d() {
   return !motionMedia.matches && !navigator.connection?.saveData && !(navigator.deviceMemory < 2);
 }
@@ -186,7 +182,7 @@ async function loadGate(host) {
 const gateObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
   for (const {isIntersecting,target} of entries) {
     if (!target.isConnected) gateObserver.unobserve(target);
-    else if (isIntersecting && (!target.closest('[data-scene]') || canAutoLoadHero())) loadGate(target);
+    else if (isIntersecting) loadGate(target);
   }
 }, { threshold: 0.05 }) : null;
 function watchGate(host, options) {
@@ -208,7 +204,6 @@ motionMedia.addEventListener('change', () => {
   if (motionMedia.matches) {
     gateViews.forEach(view => view.dispose()); gateViews.clear();
   } else document.querySelectorAll('#app .gate-preview').forEach(host => gateObserver?.observe(host));
-  updateHero3d();
 });
 
 /* ---------- страницы ---------- */
@@ -558,7 +553,7 @@ function route({navigate = false, refresh = false} = {}){
   document.querySelectorAll('.tb-menu [data-link]').forEach(a=>a.classList.toggle('on',a.dataset.link===key));
   document.querySelectorAll('.tb-menu .dd').forEach(d=>d.classList.toggle('on',d.dataset.group===GROUP[key]));
   document.querySelectorAll('#cbLinks a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));
-  if(home)startBanner();else stopBanner();
+  startBanner();
   closeLayer(!navigate); counters(); prepareForms(app);
   cleanGates();
   const configHost = document.querySelector('#configPreview .gate-preview');
@@ -872,6 +867,60 @@ document.getElementById('fCats').innerHTML=`<a href="#catalog">Каталог</a
 const slides=[...document.querySelectorAll('.slide')],tabsB=[...document.querySelectorAll('.b-tab')];
 const banner=document.getElementById('banner');
 const pauseButton=banner.querySelector('.b-pause');
+const mobileVideo=matchMedia('(max-width: 768px)');
+let bannerVisible=false;
+const visibleFilms=new Set();
+const heroFilms=[...banner.querySelectorAll('[data-video]')].map(figure=>{
+  const video=document.createElement('video');
+  video.muted=true;video.defaultMuted=true;video.loop=true;video.autoplay=true;
+  video.playsInline=true;video.preload='none';
+  video.setAttribute('muted','');video.setAttribute('playsinline','');
+  video.setAttribute('aria-hidden','true');video.tabIndex=-1;
+  video.addEventListener('playing',()=>{
+    if(heroCanPlay(figure))figure.classList.add('video-ready');
+    else video.pause();
+  });
+  video.addEventListener('error',()=>failHeroVideo(figure,video));
+  figure.append(video);
+  return {figure,video};
+});
+function allowsHeroVideo(){
+  return !motionMedia.matches&&!navigator.connection?.saveData&&!['slow-2g','2g'].includes(navigator.connection?.effectiveType);
+}
+function failHeroVideo(figure,video){
+  figure.dataset.failed='true';figure.classList.remove('video-ready');video.pause();
+}
+function heroCanPlay(figure){
+  return allowsHeroVideo()&&bannerVisible&&visibleFilms.has(figure)&&!banner.hidden&&!banner.classList.contains('paused')&&figure.closest('.slide').classList.contains('on')&&!figure.dataset.failed;
+}
+function updateHeroVideo(){
+  const small=mobileVideo.matches;
+  for(const {figure,video} of heroFilms){
+    const prefix=`/static/video/blender_${figure.dataset.video}`;
+    video.poster=`${prefix}_poster${small?'_720':''}.jpg`;
+    const variant=small?'720':'1280';
+    if(!allowsHeroVideo()||(video.dataset.variant&&video.dataset.variant!==variant)){
+      video.pause();video.replaceChildren();video.removeAttribute('src');
+      delete video.dataset.variant;delete figure.dataset.failed;
+      figure.classList.remove('video-ready');video.load();
+    }
+    if(!heroCanPlay(figure)){video.pause();video.preload='none';continue;}
+    if(!video.dataset.variant){
+      for(const format of ['webm','mp4']){
+        const source=document.createElement('source');
+        source.type=`video/${format}`;source.src=`${prefix}_loop${small?'_720':''}.${format}`;
+        source.addEventListener('error',()=>{
+          if(source.parentElement!==video)return;
+          source.dataset.failed='true';
+          if([...video.querySelectorAll('source')].every(item=>item.dataset.failed))failHeroVideo(figure,video);
+        });
+        video.append(source);
+      }
+      video.dataset.variant=variant;video.load();
+    }
+    video.play().catch(()=>{if(video.paused)figure.classList.remove('video-ready');});
+  }
+}
 let cur=0,timer=null,userPaused=false,pointerInBanner=false;
 function show(i){
   cur=(i+slides.length)%slides.length;
@@ -882,8 +931,9 @@ function show(i){
 }
 function startBanner(){
   stopBanner();
-  const paused=motionMedia.matches||userPaused||pointerInBanner||banner.contains(document.activeElement)||!!layer.firstElementChild||document.hidden;
+  const paused=motionMedia.matches||userPaused||pointerInBanner||banner.contains(document.activeElement)||!!layer.firstElementChild||document.hidden||!bannerVisible;
   banner.classList.toggle('paused',paused);
+  updateHeroVideo();
   if(!paused&&!banner.hidden)timer=setTimeout(()=>show(cur+1),7000);
 }
 function stopBanner(){clearTimeout(timer);}
@@ -903,50 +953,20 @@ banner.addEventListener('focusout',()=>queueMicrotask(startBanner));
 motionMedia.addEventListener('change',startBanner);
 document.addEventListener('visibilitychange',startBanner);
 
-const heroGates = [...document.querySelectorAll('[data-scene]')].map(figure=>{
-  const p=byId(figure.dataset.scene);
-  figure.removeAttribute('aria-hidden');
-  figure.insertAdjacentHTML('afterbegin',gateMarkup(p));
-  figure.insertAdjacentHTML('beforeend','<button class="hero-3d btn btn-ghost" type="button" hidden>Показать в 3D</button><span class="hero-3d-status visually-hidden" role="status"></span>');
-  const host=figure.querySelector('.gate-preview'),button=figure.querySelector('button');
-  const status=figure.querySelector('[role="status"]');
-  gateOptions.set(host,gateSettings(p));
-  button.addEventListener('click',async()=>{
-    if(button.hasAttribute('aria-disabled'))return;
-    button.setAttribute('aria-disabled','true');
-    status.textContent='Готовим 3D-модель';
-    await loadGate(host);
-    const canvas=host.querySelector('canvas');
-    if(canvas){
-      if(document.activeElement===button)canvas.focus();
-      status.textContent='';
-      updateHero3d();
-    }else {
-      status.classList.remove('visually-hidden');
-      status.textContent='3D недоступно. Показан чертёж.';
-      if(document.activeElement===button)focusHeading();
-      button.hidden=true;
+if(typeof IntersectionObserver==='function'){
+  const filmObserver=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(entry.target===banner)bannerVisible=entry.isIntersecting;
+      else if(entry.isIntersecting)visibleFilms.add(entry.target);
+      else visibleFilms.delete(entry.target);
     }
-    button.removeAttribute('aria-disabled');
-  });
-  return {host,button};
-});
-let heroIdle = false;
-function updateHero3d() {
-  const automatic = canAutoLoadHero(), enabled = accepts3d();
-  for (const {host,button} of heroGates) {
-    if(enabled && automatic && heroIdle && document.activeElement !== button && !gateViews.has(host))gateObserver?.observe(host);
-    else gateObserver?.unobserve(host);
-    button.hidden = !enabled || gateViews.has(host) || (automatic && document.activeElement !== button);
-  }
+    startBanner();
+  },{threshold:0.05});
+  filmObserver.observe(banner);
+  heroFilms.forEach(({figure})=>filmObserver.observe(figure));
 }
-updateHero3d();
-window.addEventListener('load', () => {
-  const start=()=>{heroIdle=true;updateHero3d();};
-  if ('requestIdleCallback' in window) requestIdleCallback(start);
-  else setTimeout(start, 0);
-}, { once: true });
-navigator.connection?.addEventListener('change',updateHero3d);
+mobileVideo.addEventListener('change',updateHeroVideo);
+navigator.connection?.addEventListener('change',startBanner);
 
 const revealTargets = new Set();
 const revealObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
