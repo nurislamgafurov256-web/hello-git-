@@ -566,7 +566,7 @@ function route({navigate = false, refresh = false} = {}){
   enhanceMotion(app);
   if(navigate){
     const heading=home?main:h==='b2b'?app.querySelector('#b2b h2'):routeHeading();
-    focusHeading(heading || routeHeading(), h==='b2b');
+    focusHeading(heading || routeHeading(), home || h==='b2b');
   }
 }
 function rerender(focusSelector, fallbackSelector = focusSelector){

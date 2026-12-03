@@ -87,6 +87,7 @@ def check_keyboard(page):
     page.locator('header .logo').click()
     expect(page.locator('main')).to_be_focused()
     expect(page.locator('#banner')).to_be_visible()
+    assert page.evaluate('scrollY') == 0
 
 
 def check_product_choice(page):
