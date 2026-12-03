@@ -30,6 +30,21 @@ def main():
             executable_path=os.getenv('CHROME_BIN', '/home/ubuntu/.local/bin/google-chrome'), headless=True,
             args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
         )
+        manual = browser.new_context(viewport={'width': 390, 'height': 1100})
+        manual.add_init_script('Object.defineProperty(navigator,"connection",{value:Object.assign(new EventTarget(),{effectiveType:"3g",downlink:0.8,saveData:false})})')
+        slow = manual.new_page()
+        requests = []
+        slow.on('request', lambda request: requests.append(request.url) if 'gate3d' in request.url or 'RoomEnvironment' in request.url or 'three.module' in request.url else None)
+        slow.goto(BASE)
+        slow.wait_for_load_state('networkidle')
+        assert not requests
+        expect(slow.locator('.slide.on .hero-3d')).to_be_visible()
+        slow.locator('.slide.on .hero-3d').click()
+        rendered(slow, '.slide.on .gate-canvas')
+        slow.locator('.b-pause').click()
+        expect(slow.locator('.b-pause')).to_have_attribute('aria-pressed', 'true')
+        manual.close()
+        print('PR 9: slow connection keeps SVG without 3D requests; Show in 3D loads the model; carousel pause remains usable.')
         errors, violations = [], []
         context = browser.new_context(viewport={'width': 1440, 'height': 1100}, device_scale_factor=3)
         page = context.new_page()
@@ -38,7 +53,9 @@ def main():
         page.expose_function('reportViolation', lambda value: violations.append(value))
         page.add_init_script("document.addEventListener('securitypolicyviolation',event=>window.reportViolation(event.violatedDirective))")
         page.goto(BASE)
-        page.evaluate('() => {banner.classList.add("paused");stopBanner();}')
+        page.locator('.b-pause').click()
+        if page.locator('.slide.on .hero-3d').is_visible():
+            page.locator('.slide.on .hero-3d').click()
         canvas = rendered(page, '.slide.on .gate-canvas')
         assert canvas.evaluate('(el) => el.width / el.clientWidth') <= 2.01
         assert canvas.get_attribute('aria-label') and canvas.text_content()
@@ -69,6 +86,8 @@ def main():
             page.evaluate('scrollTo(0,0)')
             for index in range(3):
                 page.evaluate('(index) => {banner.classList.add("paused");show(index);}', index)
+                if page.locator('.slide.on .hero-3d').is_visible():
+                    page.locator('.slide.on .hero-3d').click()
                 scene = rendered(page, '.slide.on .gate-canvas')
                 page.locator('.slide.on').evaluate('(el) => Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished))')
                 scene.screenshot(path=str(OUT / f'premium_hero_slide_{index}_{width}.png'), scale='css')
@@ -175,11 +194,11 @@ def main():
         expect(form.locator('.ok-msg')).to_have_text('Спасибо! Заявка отправлена, мы скоро перезвоним.')
         expect(form).to_have_class(re.compile('is-success'))
         close = page.locator('#layer .x')
-        expect(close).to_be_focused()
+        expect(form.locator('.success-box')).to_be_focused()
         for key in ('Tab', 'Shift+Tab', 'Tab'):
             page.keyboard.press(key)
             expect(close).to_be_focused()
-        print('Modal success: Close receives focus; Tab and Shift+Tab stay inside the dialog.')
+        print('Modal success: status receives focus; Tab moves to Close and Tab/Shift+Tab stay inside the dialog.')
         form.locator('.success-box').evaluate('(el) => Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished))')
         page.screenshot(path=str(OUT / 'premium_success_390.png'), scale='css')
         page.keyboard.press('Escape')
@@ -203,7 +222,7 @@ def main():
         print('Lazy loading: no gate3d/three requests on direct catalog, product, cart or calc routes.')
         for mode in ('reduced', 'saveData', 'lowMemory', 'noWebGL'):
             fallback = browser.new_context(reduced_motion='reduce' if mode == 'reduced' else 'no-preference')
-            if mode == 'saveData': fallback.add_init_script('Object.defineProperty(navigator,"connection",{value:{saveData:true}})')
+            if mode == 'saveData': fallback.add_init_script('Object.defineProperty(navigator,"connection",{value:Object.assign(new EventTarget(),{saveData:true})})')
             if mode == 'lowMemory': fallback.add_init_script('Object.defineProperty(navigator,"deviceMemory",{value:1})')
             if mode == 'noWebGL': fallback.add_init_script('const getContext=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type.startsWith("webgl")?null:getContext.call(this,type,...args)}')
             other = fallback.new_page(); requests = []
