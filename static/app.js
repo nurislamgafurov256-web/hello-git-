@@ -564,7 +564,10 @@ function route({navigate = false, refresh = false} = {}){
   const configHost = document.querySelector('#configPreview .gate-preview');
   if (configHost) watchGate(configHost, gateSettings(configProduct()));
   enhanceMotion(app);
-  if(navigate)focusHeading(h==='b2b' ? app.querySelector('#b2b h2, #b2b h3') || routeHeading() : routeHeading(), h==='b2b');
+  if(navigate){
+    const heading=home?main:h==='b2b'?app.querySelector('#b2b h2'):routeHeading();
+    focusHeading(heading || routeHeading(), h==='b2b');
+  }
 }
 function rerender(focusSelector, fallbackSelector = focusSelector){
   const y=scrollY;

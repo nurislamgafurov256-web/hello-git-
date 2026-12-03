@@ -84,6 +84,10 @@ def check_keyboard(page):
     page.keyboard.press('Escape')
     expect(callback).to_be_focused()
 
+    page.locator('header .logo').click()
+    expect(page.locator('main')).to_be_focused()
+    expect(page.locator('#banner')).to_be_visible()
+
 
 def check_product_choice(page):
     product_id = page.evaluate("() => PRODUCTS.find(p => p.cat === 'sliding').id")
