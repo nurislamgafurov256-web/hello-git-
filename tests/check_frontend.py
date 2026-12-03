@@ -41,6 +41,16 @@ def check_product_choice(page):
     print('Product context: explicit gate choice wins; absent choice falls back to product category.')
 
 
+def check_large_cart(page):
+    page.evaluate('() => { S.cart = Object.fromEntries(PRODUCTS.map(p => [p.id, 999])); save(); }')
+    page.goto(BASE + '/#cart')
+    form = page.locator('form.lead-form')
+    data = form.evaluate('(form) => leadPayload(form)')
+    assert len(data['cart_items']) <= 2000
+    assert page.evaluate('items => PRODUCTS.every(p => items.includes(`арт. ${p.id} × 999 =`))', data['cart_items'])
+    print(f"Largest cart: all catalog items × 999 retained in {len(data['cart_items'])}/2000 characters.")
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -52,6 +62,7 @@ def main():
         page.wait_for_load_state('networkidle')
         check_phone(page)
         check_product_choice(page)
+        check_large_cart(page)
         browser.close()
 
 

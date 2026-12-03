@@ -528,7 +528,7 @@ function leadPayload(form) {
   if (location.hash === '#cart') {
     data.cart_items = Object.entries(S.cart).map(([id, quantity]) => {
       const p = byId(id);
-      return `${p.name} (арт. ${p.id}) × ${quantity} = ${rub(p.price * quantity)}`;
+      return `арт. ${p.id} × ${quantity} = ${rub(p.price * quantity)}`;
     }).join('; ') + `; Итого: ${rub(cartTotal())}`;
   }
   return data;
