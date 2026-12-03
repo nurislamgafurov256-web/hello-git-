@@ -127,7 +127,7 @@ function card(p){
   const fl=(p.flag==='sale'?`<span class="flag sale">−${Math.round((1-p.price/p.old)*100)}%</span>`:FLAG[p.flag]||'');
   return `<article class="pcard">
    <div class="pic"><a href="#item-${p.id}" aria-label="${esc(p.name)}">${img(p)}</a><div class="flags">${fl}</div>
-    <div class="p-acts"><button class="p-act ${S.fav.includes(p.id)?'on':''}" type="button" data-fav="${p.id}" aria-label="В закладки">${heart}</button><button class="p-act cmp ${S.cmp.includes(p.id)?'on':''}" type="button" data-cmp="${p.id}" aria-label="К сравнению">${bars}</button></div></div>
+    <div class="p-acts"><button class="p-act ${S.fav.includes(p.id)?'on':''}" type="button" data-fav="${p.id}" aria-pressed="${S.fav.includes(p.id)}" aria-label="В закладки">${heart}</button><button class="p-act cmp ${S.cmp.includes(p.id)?'on':''}" type="button" data-cmp="${p.id}" aria-pressed="${S.cmp.includes(p.id)}" aria-label="К сравнению">${bars}</button></div></div>
    <div class="pbody"><span class="art">Артикул: ${p.id}</span><a class="pname" href="#item-${p.id}">${esc(p.name)}</a>
     <div class="pfoot"><div class="price">${p.old?`<span class="old">${rub(p.old)}</span>`:''}${rub(p.price)}</div>
     <button class="btn btn-sm ${inCart?'btn-main buy in':'btn-main buy'}" type="button" data-buy="${p.id}">${inCart?'В корзине':'Купить'}</button></div></div>
@@ -150,8 +150,15 @@ const gateViews = new Map();
 const gateOptions = new WeakMap();
 const motionMedia = matchMedia('(prefers-reduced-motion: reduce)');
 let gateModule, webglAvailable;
+function canAutoLoadHero() {
+  const connection = navigator.connection;
+  return connection?.effectiveType === '4g' && connection.downlink >= 1.5;
+}
+function accepts3d() {
+  return !motionMedia.matches && !navigator.connection?.saveData && !(navigator.deviceMemory < 2);
+}
 function allows3d() {
-  if (motionMedia.matches || navigator.connection?.saveData || navigator.deviceMemory < 2) return false;
+  if (!accepts3d()) return false;
   if (webglAvailable === undefined) {
     const probe = document.createElement('canvas');
     const gl = probe.getContext('webgl2');
@@ -160,21 +167,26 @@ function allows3d() {
   }
   return webglAvailable;
 }
-const gateObserver = new IntersectionObserver(entries => {
-  for (const entry of entries) {
-    const host = entry.target;
-    if (!host.isConnected) { gateObserver.unobserve(host); continue; }
-    if (!entry.isIntersecting || host.dataset.loading || gateViews.has(host) || !allows3d()) continue;
-    host.dataset.loading = 'true';
-    host.setAttribute('aria-busy', 'true');
+async function loadGate(host) {
+  if (!host.isConnected || host.dataset.loading || gateViews.has(host) || !allows3d()) return;
+  gateObserver.unobserve(host);
+  host.dataset.loading = 'true';
+  host.setAttribute('aria-busy', 'true');
+  try {
     gateModule ||= import('/static/gate3d.js');
-    gateModule.then(module => {
-      if (host.isConnected && allows3d()) gateViews.set(host, module.createGate(host, gateOptions.get(host)));
-    }).catch(() => { host.dataset.fallback = 'true'; }).finally(() => {
-      delete host.dataset.loading;
-      host.removeAttribute('aria-busy');
-      gateObserver.unobserve(host);
-    });
+    const module = await gateModule;
+    if (host.isConnected && allows3d()) gateViews.set(host, module.createGate(host, gateOptions.get(host)));
+  } catch {
+    host.dataset.fallback = 'true';
+  } finally {
+    delete host.dataset.loading;
+    host.removeAttribute('aria-busy');
+  }
+}
+const gateObserver = new IntersectionObserver(entries => {
+  for (const {isIntersecting,target} of entries) {
+    if (!target.isConnected) gateObserver.unobserve(target);
+    else if (isIntersecting && (!target.closest('[data-scene]') || canAutoLoadHero())) loadGate(target);
   }
 }, { threshold: 0.05 });
 function watchGate(host, options) {
@@ -195,9 +207,8 @@ function gateMarkup(p) {
 motionMedia.addEventListener('change', () => {
   if (motionMedia.matches) {
     gateViews.forEach(view => view.dispose()); gateViews.clear();
-  } else {
-    document.querySelectorAll('.gate-preview').forEach(host => gateObserver.observe(host));
-  }
+  } else document.querySelectorAll('#app .gate-preview').forEach(host => gateObserver.observe(host));
+  updateHero3d();
 });
 
 /* ---------- страницы ---------- */
@@ -351,8 +362,8 @@ V.item=(id)=>{
       <div class="item-btns">
         <button class="btn ${S.cart[p.id]?'btn-main buy in':'btn-main buy'}" type="button" data-buy="${p.id}">${S.cart[p.id]?'В корзине':'Купить'}</button>
         <button class="btn btn-ghost" type="button" data-modal="call">Консультация</button>
-        <button class="p-act ${S.fav.includes(p.id)?'on':''}" type="button" data-fav="${p.id}" aria-label="В закладки" style="width:46px;height:46px">${heart}</button>
-        <button class="p-act cmp ${S.cmp.includes(p.id)?'on':''}" type="button" data-cmp="${p.id}" aria-label="К сравнению" style="width:46px;height:46px">${bars}</button>
+        <button class="p-act ${S.fav.includes(p.id)?'on':''}" type="button" data-fav="${p.id}" aria-pressed="${S.fav.includes(p.id)}" aria-label="В закладки" style="width:46px;height:46px">${heart}</button>
+        <button class="p-act cmp ${S.cmp.includes(p.id)?'on':''}" type="button" data-cmp="${p.id}" aria-pressed="${S.cmp.includes(p.id)}" aria-label="К сравнению" style="width:46px;height:46px">${bars}</button>
       </div>
       <div class="perks"><div>Бесплатный замер</div><div>Доставка по России</div><div>Монтаж под ключ</div><div>Гарантия по договору</div></div>
     </div>
@@ -371,7 +382,7 @@ V.cart=()=>{
     <div class="qty"><button type="button" data-qty="${p.id}" data-d="-1" aria-label="Меньше">−</button><span>${q}</span><button type="button" data-qty="${p.id}" data-d="1" aria-label="Больше">+</button></div>
     <b class="lsum price" style="font-size:18px">${rub(p.price*q)}</b><button class="del" type="button" data-del="${p.id}" aria-label="Удалить">×</button></div>`).join('')}
     <form class="form lead-form" style="margin-top:14px" aria-label="Оформление заказа">
-      <h3>Оформление заказа</h3>
+      <h2>Оформление заказа</h2>
       <div class="split" style="gap:14px;align-items:start"><label>Имя<input id="on" name="name" required></label><label>Телефон<input id="op" name="phone" type="tel" required></label></div>
       <label>Город<select id="oc" name="city">${cityOptions()}</select></label>
       <label class="chk"><input type="checkbox" id="om" name="installation" checked> Нужен замер и монтаж</label>
@@ -391,10 +402,10 @@ V.compare=()=>{const l=S.cmp.map(byId).filter(Boolean);
   if(!l.length)return crumbs('Сравнение')+head('Сравнение')+`<div class="wrap" style="padding-bottom:64px"><div class="empty"><b>Нет товаров для сравнения</b><span class="muted">Нажмите на значок графика у товара, чтобы добавить его к сравнению.</span><a class="btn btn-main" href="#catalog">В каталог</a></div></div>`;
   const keys=[...new Set(l.flatMap(p=>p.specs.map(s=>s[0])))];
   return crumbs('Сравнение')+head('Сравнение')+`<div class="wrap cmp-wrap"><table class="cmp-t"><tbody>
-   <tr><th></th>${l.map(p=>`<td><div class="pic" style="aspect-ratio:4/3;border-radius:4px">${img(p)}</div><a class="pname" href="#item-${p.id}" style="display:block;margin-top:8px">${esc(p.name)}</a><button class="link" type="button" data-cmp="${p.id}" style="font-size:13px;margin-top:6px">Убрать</button></td>`).join('')}</tr>
-   <tr><th>Цена</th>${l.map(p=>`<td class="price" style="font-size:20px">${rub(p.price)}</td>`).join('')}</tr>
-   ${keys.map(k=>`<tr><th>${k}</th>${l.map(p=>`<td>${(p.specs.find(s=>s[0]===k)||[,'—'])[1]}</td>`).join('')}</tr>`).join('')}
-   <tr><th></th>${l.map(p=>`<td><button class="btn btn-main btn-sm buy ${S.cart[p.id]?'in':''}" type="button" data-buy="${p.id}">${S.cart[p.id]?'В корзине':'Купить'}</button></td>`).join('')}</tr>
+   <tr><td></td>${l.map(p=>`<th scope="col"><div class="pic" style="aspect-ratio:4/3;border-radius:4px">${img(p)}</div><a class="pname" href="#item-${p.id}" style="display:block;margin-top:8px">${esc(p.name)}</a><button class="link" type="button" data-cmp="${p.id}" style="font-size:13px;margin-top:6px">Убрать</button></th>`).join('')}</tr>
+   <tr><th scope="row">Цена</th>${l.map(p=>`<td class="price" style="font-size:20px">${rub(p.price)}</td>`).join('')}</tr>
+   ${keys.map(k=>`<tr><th scope="row">${k}</th>${l.map(p=>`<td>${(p.specs.find(s=>s[0]===k)||[,'—'])[1]}</td>`).join('')}</tr>`).join('')}
+   <tr><td></td>${l.map(p=>`<td><button class="btn btn-main btn-sm buy ${S.cart[p.id]?'in':''}" type="button" data-buy="${p.id}">${S.cart[p.id]?'В корзине':'Купить'}</button></td>`).join('')}</tr>
   </tbody></table></div>`;};
 V.sales=()=>crumbs(['Клиентам','delivery'],'Акции')+head('Акции','Товары со скидкой. Количество ограничено, актуальность уточняйте у менеджера.')+`<div class="wrap" style="padding-bottom:64px"><div class="grid">${PRODUCTS.filter(p=>p.old).map(card).join('')}</div></div>`;
 
@@ -517,7 +528,16 @@ V.calc=()=>crumbs('Рассчитать стоимость')+head('Рассчи�
 
 /* ---------- роутер ---------- */
 const GROUP={about:'company',production:'company',reviews:'company',news:'company',requisites:'company',delivery:'clients',services:'clients',guarantee:'clients',sales:'clients',faq:'clients'};
-function route(){
+const main = document.getElementById('main');
+const app = document.getElementById('app');
+function routeHeading(){
+  return main.querySelector('#banner:not([hidden]) .slide.on .h1, #app h1') || main;
+}
+function focusHeading(heading = routeHeading(), preventScroll = false){
+  heading.tabIndex = -1;
+  heading.focus({preventScroll});
+}
+function route({navigate = false, refresh = false} = {}){
   let h='home';
   try{h=decodeURIComponent(location.hash.slice(1))||'home';}catch(e){}
   let html,key=h,cat=null;
@@ -532,23 +552,30 @@ function route(){
   const home=key==='home';
   document.getElementById('banner').hidden=!home;document.getElementById('bannerHz').hidden=!home;
   document.getElementById('app').innerHTML=html;
-  if(h==='b2b')document.getElementById('b2b').scrollIntoView();else window.scrollTo(0,0);
+  if(!refresh){
+    if(h==='b2b')document.getElementById('b2b').scrollIntoView();else window.scrollTo(0,0);
+  }
   document.querySelectorAll('.tb-menu [data-link]').forEach(a=>a.classList.toggle('on',a.dataset.link===key));
   document.querySelectorAll('.tb-menu .dd').forEach(d=>d.classList.toggle('on',d.dataset.group===GROUP[key]));
   document.querySelectorAll('#cbLinks a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));
   if(home)startBanner();else stopBanner();
-  closeLayer(); counters(); prepareForms(document.getElementById('app'));
+  closeLayer(!navigate); counters(); prepareForms(app);
   cleanGates();
   const configHost = document.querySelector('#configPreview .gate-preview');
   if (configHost) watchGate(configHost, gateSettings(configProduct()));
-  enhanceMotion(document.getElementById('app'));
-  document.activeElement&&document.activeElement.blur&&document.activeElement.blur();
+  enhanceMotion(app);
+  if(navigate){
+    const heading=home?main:h==='b2b'?app.querySelector('#b2b h2'):routeHeading();
+    focusHeading(heading || routeHeading(), home || h==='b2b');
+  }
 }
-function rerender(){
+function rerender(focusSelector, fallbackSelector = focusSelector){
   const y=scrollY;
+  const controls = [...app.querySelectorAll(fallbackSelector)];
+  const index = controls.indexOf(document.activeElement);
   const form=location.hash==='#cart'&&document.querySelector('#app form.lead-form');
   const values=form?Array.from(form.elements).filter(input=>input.name&&input.name!=='token').map(input=>({name:input.name,value:input.value,checked:input.checked,cityEdited:input.dataset.cityEdited})):[];
-  route();
+  route({refresh:true});
   const restored=location.hash==='#cart'&&document.querySelector('#app form.lead-form');
   if(restored)values.forEach(saved=>{
     const input=restored.elements.namedItem(saved.name);
@@ -556,42 +583,67 @@ function rerender(){
     if(input.type==='checkbox')input.checked=saved.checked;else input.value=saved.value;
     if(saved.cityEdited)input.dataset.cityEdited=saved.cityEdited;
   });
+  const remaining = app.querySelectorAll(fallbackSelector);
+  const target = app.querySelector(focusSelector) || remaining[Math.min(Math.max(index, 0), remaining.length - 1)];
   scrollTo(0,y);
+  if(target)target.focus();else focusHeading();
 }
 
 /* ---------- слои: модалки, меню, уведомления ---------- */
 const layer=document.getElementById('layer');
 let layerReturnFocus;
-function closeLayer(){layer.innerHTML='';if(layerReturnFocus?.isConnected)layerReturnFocus.focus({preventScroll:true});layerReturnFocus=null;}
-function modal(inner,cls=''){layerReturnFocus=document.activeElement;layer.innerHTML=`<div class="modal" data-close><div class="modal-in ${cls}" role="dialog" aria-modal="true" aria-label="Форма заявки"><button class="x" type="button" data-close aria-label="Закрыть">×</button>${inner}</div></div>`;prepareForms(layer);const f=layer.querySelector('input,button:not(.x)');f&&f.focus();}
+function setBackgroundInert(inert){
+  document.querySelectorAll('body > :is(header,main,footer,.skip-link,.mobile-contact,.toast)').forEach(element=>{element.inert=inert;});
+  startBanner();
+}
+function closeLayer(restore = true){
+  if(!layer.firstElementChild)return;
+  layer.innerHTML='';
+  setBackgroundInert(false);
+  syncContactBar();
+  if(restore && layerReturnFocus?.isConnected)layerReturnFocus.focus({preventScroll:true});
+  layerReturnFocus=null;
+}
+function openLayer(html){
+  if(!layer.firstElementChild)layerReturnFocus=document.activeElement;
+  layer.innerHTML=html;
+  setBackgroundInert(true);
+  prepareForms(layer);
+  const heading=layer.querySelector('h3');
+  if(heading){
+    heading.id='layer-title';
+    layer.querySelector('[role="dialog"]').setAttribute('aria-labelledby',heading.id);
+    focusHeading(heading);
+  }else layer.querySelector('.x').focus();
+}
+function modal(inner,cls=''){openLayer(`<div class="modal" data-close><div class="modal-in ${cls}" role="dialog" aria-modal="true"><button class="x" type="button" data-close aria-label="Закрыть">×</button>${inner}</div></div>`);}
 function openModal(k){
   if(k==='calc')modal(calcForm('mc'),'wide');
   if(k==='call')modal(`<form class="form lead-form"><h3>Заказать звонок</h3><p class="muted" style="font-size:14px">Перезвоним в течение 15 минут в рабочее время.</p><label>Имя<input id="mn" name="name" required></label><label>Телефон<input id="mp" name="phone" type="tel" required placeholder="+7 ___ ___-__-__"></label><button class="btn btn-main" type="submit">Жду звонка</button><div class="ok-msg" role="status" aria-live="polite" hidden></div></form>`);
   if(k==='city'){const L=a=>`<div class="city-list">${a.map(c=>`<button type="button" data-city="${c}" class="${c===S.city?'on':''}">${c}</button>`).join('')}</div>`;modal(`<div style="padding:24px 24px 10px"><h3>Выберите город</h3></div><div class="city-h">Татарстан</div>${L(TAT)}<div class="city-h">Другие регионы</div>${L(RUS)}`,'wide');}
 }
 function drawer(){
-  layerReturnFocus=document.activeElement;
-  layer.innerHTML=`<div class="drawer" data-close><div class="drawer-in" role="dialog" aria-modal="true" aria-label="Меню">
+  openLayer(`<div class="drawer" data-close><div class="drawer-in" role="dialog" aria-modal="true" aria-label="Меню">
    <button class="x" type="button" data-close aria-label="Закрыть" style="position:static;justify-self:end">×</button>
    <button class="btn btn-main" type="button" data-modal="calc">Рассчитать стоимость</button>
    <a class="btn btn-dark" href="#config">Собрать ворота в 3D</a>
    <div><b style="font-family:var(--f-display);font-size:22px">+7 (000) 000-00-00</b><br><button class="link" type="button" data-modal="call" style="font-size:14px">Заказать звонок</button></div>
-   <div><h4>Каталог</h4><nav><a href="#catalog">Все товары</a>${CATS.map(c=>`<a href="#cat-${c.id}">${c.name}</a>`).join('')}</nav></div>
-   <div><h4>Компания</h4><nav><a href="#about">О компании</a><a href="#production">Производство</a><a href="#partners">Сотрудничество</a><a href="#reviews">Отзывы</a><a href="#news">Новости</a><a href="#requisites">Реквизиты</a></nav></div>
-   <div><h4>Клиентам</h4><nav><a href="#delivery">Доставка и оплата</a><a href="#services">Услуги и монтаж</a><a href="#guarantee">Гарантия</a><a href="#sales">Акции</a><a href="#faq">Вопрос-ответ</a><a href="#contacts">Контакты</a></nav></div>
-  </div></div>`;
+   <div><h4>Каталог</h4><nav aria-label="Каталог в меню"><a href="#catalog">Все товары</a>${CATS.map(c=>`<a href="#cat-${c.id}">${c.name}</a>`).join('')}</nav></div>
+   <div><h4>Компания</h4><nav aria-label="О компании в меню"><a href="#about">О компании</a><a href="#production">Производство</a><a href="#partners">Сотрудничество</a><a href="#reviews">Отзывы</a><a href="#news">Новости</a><a href="#requisites">Реквизиты</a></nav></div>
+   <div><h4>Клиентам</h4><nav aria-label="Клиентам в меню"><a href="#delivery">Доставка и оплата</a><a href="#services">Услуги и монтаж</a><a href="#guarantee">Гарантия</a><a href="#sales">Акции</a><a href="#faq">Вопрос-ответ</a><a href="#contacts">Контакты</a></nav></div>
+  </div></div>`);
 }
 let tt;function toast(msg){clearTimeout(tt);let t=document.querySelector('.toast');if(!t){t=document.createElement('div');t.className='toast';t.setAttribute('role','status');document.body.appendChild(t);}t.innerHTML=msg;tt=setTimeout(()=>t.remove(),3200);}
 
 document.addEventListener('click',e=>{
   const t=e.target;
-  if(t.closest('.skip-link')){e.preventDefault();const main=document.getElementById('app');main.focus();main.scrollIntoView();return;}
+  if(t.closest('.skip-link')){e.preventDefault();main.focus();return;}
   const c=t.closest('[data-close]');if(c&&(t===c||t.closest('.x'))){closeLayer();return;}
   const b=t.closest('[data-buy]');if(b){const id=+b.dataset.buy;if(S.cart[id]){location.hash='cart';return;}S.cart[id]=1;save();counters();b.textContent='В корзине';b.classList.add('in');toast(`Товар добавлен в корзину <a href="#cart">Оформить</a>`);return;}
-  const f=t.closest('[data-fav]');if(f){const id=+f.dataset.fav;S.fav=S.fav.includes(id)?S.fav.filter(x=>x!==id):[...S.fav,id];save();counters();if(location.hash==='#fav')rerender();else f.classList.toggle('on');return;}
-  const m=t.closest('[data-cmp]');if(m){const id=+m.dataset.cmp;const was=S.cmp.includes(id);S.cmp=was?S.cmp.filter(x=>x!==id):[...S.cmp,id];save();counters();if(location.hash==='#compare')rerender();else{m.classList.toggle('on');if(!was)toast(`Добавлено к сравнению <a href="#compare">Сравнить</a>`);}return;}
-  const q=t.closest('[data-qty]');if(q){const id=q.dataset.qty;S.cart[id]=Math.min(999,Math.max(1,(S.cart[id]||1)+ +q.dataset.d));save();rerender();return;}
-  const d=t.closest('[data-del]');if(d){delete S.cart[d.dataset.del];save();rerender();return;}
+  const f=t.closest('[data-fav]');if(f){const id=+f.dataset.fav,added=!S.fav.includes(id);S.fav=added?[...S.fav,id]:S.fav.filter(x=>x!==id);save();counters();if(location.hash==='#fav')rerender(`[data-fav="${id}"]`,'[data-fav]');else{f.classList.toggle('on',added);f.setAttribute('aria-pressed',added);}return;}
+  const m=t.closest('[data-cmp]');if(m){const id=+m.dataset.cmp,added=!S.cmp.includes(id);S.cmp=added?[...S.cmp,id]:S.cmp.filter(x=>x!==id);save();counters();if(location.hash==='#compare')rerender(`[data-cmp="${id}"]`,'[data-cmp]');else{m.classList.toggle('on',added);m.setAttribute('aria-pressed',added);if(added)toast(`Добавлено к сравнению <a href="#compare">Сравнить</a>`);}return;}
+  const q=t.closest('[data-qty]');if(q){const id=q.dataset.qty;S.cart[id]=Math.min(999,Math.max(1,(S.cart[id]||1)+ +q.dataset.d));save();rerender(`[data-qty="${id}"][data-d="${q.dataset.d}"]`);document.getElementById('cart-update').textContent=`Количество: ${S.cart[id]}`;return;}
+  const d=t.closest('[data-del]');if(d){delete S.cart[d.dataset.del];save();rerender(`[data-del="${d.dataset.del}"]`,'[data-del]');return;}
   const tb=t.closest('[data-tab]');if(tb){S.tab=tb.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>{x.classList.toggle('on',x===tb);x.setAttribute('aria-selected',x===tb)});document.getElementById('tabGrid').innerHTML=PRODUCTS.filter(p=>p.flag===S.tab).map(card).join('');return;}
   const mo=t.closest('[data-modal]');if(mo){openModal(mo.dataset.modal);return;}
   if(t.closest('[data-config-lead]')){
@@ -615,15 +667,16 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Tab'&&dialog){
     const controls=[...dialog.querySelectorAll('a,button,input,select,textarea,[tabindex="0"]')].filter(el=>el.offsetParent!==null&&!el.disabled&&el.tabIndex>=0);
     const first=controls[0],last=controls[controls.length-1];
-    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}
-    else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}
+    if(e.shiftKey&&(document.activeElement===first||!controls.includes(document.activeElement))){e.preventDefault();last?.focus();}
+    else if(!e.shiftKey&&(document.activeElement===last||!controls.includes(document.activeElement))){e.preventDefault();first?.focus();}
   }
 });
 document.addEventListener('change', event => {
   if (event.target.matches('form.lead-form select[name=city]')) event.target.dataset.cityEdited = 'true';
 });
-let formTokenPromise;
-let tokenIssuedAt = 0;
+const initialToken = main.dataset.formToken;
+let formTokenPromise = initialToken ? Promise.resolve(initialToken) : null;
+let tokenIssuedAt = initialToken ? Number(initialToken.slice(0, initialToken.lastIndexOf('.'))) * 1000 : 0;
 function getFormToken() {
   if (!formTokenPromise || Date.now() - tokenIssuedAt > 7000000) {
     tokenIssuedAt = Date.now();
@@ -635,12 +688,54 @@ function getFormToken() {
   }
   return formTokenPromise;
 }
+let errorId = 0;
+function setFieldError(input,message){
+  const ids = (input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  if(input.dataset.errorId){
+    document.getElementById(input.dataset.errorId)?.remove();
+    const index=ids.indexOf(input.dataset.errorId);
+    if(index>=0)ids.splice(index,1);
+    delete input.dataset.errorId;
+  }
+  if(message){
+    const error=document.createElement('span');
+    error.className='field-error';
+    error.id=`lead-error-${++errorId}`;
+    error.textContent=message;
+    if(input.name==='consent')input.closest('label').after(error);
+    else {
+      error.setAttribute('aria-hidden','true');
+      input.after(error);
+    }
+    ids.push(error.id);
+    input.dataset.errorId=error.id;
+    input.setAttribute('aria-invalid','true');
+  }else input.removeAttribute('aria-invalid');
+  if(ids.length)input.setAttribute('aria-describedby',ids.join(' '));
+  else input.removeAttribute('aria-describedby');
+}
+function validateLead(form){
+  const {company,name,phone,quantity,consent}=form.elements;
+  const length=[...name.value.trim()].length;
+  const messages=[
+    ...(company ? [[company,!company.value.trim()?'Укажите название компании.':'']] : []),
+    [name,!length?'Укажите ваше имя.':length<2||length>250?'Введите имя от 2 до 250 символов.':''],
+    [phone,!phone.validity.valid?'Укажите российский номер телефона, например +7 (999) 123-45-67.':''],
+    ...(quantity ? [[quantity,!quantity.validity.valid?'Введите целое количество ворот от 1.':'']] : []),
+    [consent,!consent.checked?'Подтвердите согласие на обработку персональных данных.':''],
+  ];
+  for(const [input,message] of messages)setFieldError(input,message);
+  const first=messages.find(([,message])=>message);
+  if(first)first[0].focus();
+  return !first;
+}
 function prepareForms(root) {
   root.querySelectorAll('form.lead-form').forEach(form => {
     if (form.dataset.prepared) return;
     form.dataset.prepared = 'true';
     form.method = 'post';
     form.action = '/api/lead';
+    form.noValidate = true;
     const controls = document.createElement('div');
     controls.innerHTML = '<div class="honeypot" aria-hidden="true"><label>Ваш сайт<input name="website" tabindex="-1" autocomplete="off"></label></div><input type="hidden" name="token"><label class="lead-consent"><input type="checkbox" name="consent" required><span>Даю согласие на обработку персональных данных в соответствии с <a href="/privacy" target="_blank" rel="noopener">политикой конфиденциальности</a> (152-ФЗ).</span></label>';
     form.querySelector('button[type=submit]').before(controls);
@@ -656,16 +751,12 @@ function prepareForms(root) {
       Array.from(form.elements.door.options).forEach(option => { option.defaultSelected = option.value === category; });
     }
     form.querySelectorAll('textarea').forEach(input => { input.maxLength = 500; });
-    getFormToken().then(token => { form.elements.token.value = token; }).catch(error => {
-      const box = form.querySelector('.ok-msg');
-      box.textContent = error.message;
-      box.hidden = false;
-      box.classList.add('error');
-    });
+    form.querySelector('.ok-msg').hidden = false;
   });
 }
 document.addEventListener('input', event => {
   const input = event.target;
+  if(input.dataset.errorId)setFieldError(input,'');
   if (!input.matches('input[type=tel]')) return;
   let digits = input.value.replace(/\D/g, '');
   const raw = input.value.trim();
@@ -693,7 +784,7 @@ document.addEventListener('input', event => {
 function leadPayload(form) {
   const data = Object.fromEntries(new FormData(form));
   data.consent = form.elements.consent.checked;
-  data.form_title = form.getAttribute('aria-label') || form.querySelector('h3').textContent;
+  data.form_title = form.getAttribute('aria-label') || form.querySelector('h2,h3').textContent;
   data.city = data.city || S.city;
   data.section = location.hash || '#home';
   if (form.dataset.configDoor !== undefined) {
@@ -723,48 +814,54 @@ document.addEventListener('submit', async event => {
   event.preventDefault();
   const box = form.querySelector('.ok-msg');
   const button = form.querySelector('button[type=submit]');
-  if (button.disabled) return;
-  const label = button.textContent;
-  button.disabled = true;
-  button.textContent = 'Отправляем…';
-  box.hidden = false;
+  if (button.hasAttribute('aria-disabled')) return;
   box.classList.remove('error');
+  box.textContent = '';
+  if(!validateLead(form))return;
+  button.setAttribute('aria-disabled','true');
   box.textContent = 'Отправляем заявку…';
   try {
     const data = leadPayload(form);
-    data.token = form.elements.token.value || await getFormToken();
+    data.token = await getFormToken();
     const response = await fetch('/api/lead', {
       method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data),
     });
     const result = await response.json();
     if (result.retry_token) {
-      form.elements.token.value = result.retry_token;
       formTokenPromise = Promise.resolve(result.retry_token);
       tokenIssuedAt = Date.now();
     }
-    if (!response.ok) throw new Error(result.detail || 'Не удалось отправить заявку. Попробуйте ещё раз.');
+    if (!response.ok) {
+      const field = result.field && form.elements.namedItem(result.field);
+      if(field?.closest && result.detail){
+        box.textContent='';
+        setFieldError(field,result.detail);
+        field.focus();
+        return;
+      }
+      throw new Error(result.detail || 'Не удалось отправить заявку. Попробуйте ещё раз.');
+    }
     box.textContent = 'Спасибо! Заявка отправлена, мы скоро перезвоним.';
     if (form.closest('.modal-in')) {
       form.classList.add('is-success');
       box.classList.add('success-box');
-      form.closest('.modal-in').querySelector('.x').focus();
+      box.tabIndex=-1;
+      box.focus();
     }
     form.reset();
     if (form.elements.city) {
       form.elements.city.value = S.city;
       delete form.elements.city.dataset.cityEdited;
     }
-    form.elements.token.value = await getFormToken();
   } catch (error) {
     box.textContent = error instanceof TypeError ? 'Нет связи с сайтом. Проверьте интернет и попробуйте ещё раз.' : error.message;
     box.classList.add('error');
   } finally {
-    button.disabled = false;
-    button.textContent = label;
+    button.removeAttribute('aria-disabled');
   }
 });
-document.addEventListener('change',e=>{if(e.target.id==='sort'){S.sort=e.target.value;rerender();}});
-document.getElementById('searchForm').addEventListener('submit',e=>{e.preventDefault();S.q=document.getElementById('q').value.trim();if(!S.q)return;if(location.hash==='#search')route();else location.hash='search';});
+document.addEventListener('change',e=>{if(e.target.id==='sort'){S.sort=e.target.value;rerender('#sort');}});
+document.getElementById('searchForm').addEventListener('submit',e=>{e.preventDefault();S.q=document.getElementById('q').value.trim();if(!S.q)return;if(location.hash==='#search')route({navigate:true});else location.hash='search';});
 
 /* шапка: меню каталога */
 document.getElementById('catMenu').innerHTML=`<a href="#catalog"><b>Все товары</b></a>`+CATS.map(c=>`<a href="#cat-${c.id}">${c.name}</a>`).join('');
@@ -774,28 +871,82 @@ document.getElementById('fCats').innerHTML=`<a href="#catalog">Каталог</a
 /* ---------- баннер ---------- */
 const slides=[...document.querySelectorAll('.slide')],tabsB=[...document.querySelectorAll('.b-tab')];
 const banner=document.getElementById('banner');
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let cur=0,timer=null;
+const pauseButton=banner.querySelector('.b-pause');
+let cur=0,timer=null,userPaused=false,pointerInBanner=false;
 function show(i){
   cur=(i+slides.length)%slides.length;
+  banner.classList.add('has-rotated');
   slides.forEach((s,k)=>s.classList.toggle('on',k===cur));
-  tabsB.forEach((t,k)=>{t.classList.toggle('on',k===cur);const b=t.querySelector('i');b.style.animation='none';b.offsetWidth;b.style.animation='';});
+  tabsB.forEach((t,k)=>{t.classList.toggle('on',k===cur);t.setAttribute('aria-pressed',k===cur);const b=t.querySelector('i');b.style.animation='none';b.offsetWidth;b.style.animation='';});
   startBanner();
 }
-function startBanner(){clearTimeout(timer);if(!reduce&&!banner.classList.contains('paused')&&!banner.hidden)timer=setTimeout(()=>show(cur+1),7000);}
+function startBanner(){
+  stopBanner();
+  const paused=motionMedia.matches||userPaused||pointerInBanner||banner.contains(document.activeElement)||!!layer.firstElementChild||document.hidden;
+  banner.classList.toggle('paused',paused);
+  if(!paused&&!banner.hidden)timer=setTimeout(()=>show(cur+1),7000);
+}
 function stopBanner(){clearTimeout(timer);}
+pauseButton.addEventListener('click',()=>{
+  userPaused=!userPaused;
+  pauseButton.setAttribute('aria-pressed',userPaused);
+  pauseButton.textContent=userPaused?'▶':'Ⅱ';
+  startBanner();
+});
 tabsB.forEach(t=>t.addEventListener('click',()=>show(+t.dataset.i)));
 document.getElementById('bPrev').addEventListener('click',()=>show(cur-1));
 document.getElementById('bNext').addEventListener('click',()=>show(cur+1));
-['mouseenter','focusin'].forEach(ev=>banner.addEventListener(ev,()=>{banner.classList.add('paused');stopBanner();}));
-['mouseleave','focusout'].forEach(ev=>banner.addEventListener(ev,()=>{banner.classList.remove('paused');startBanner();}));
+banner.addEventListener('mouseenter',()=>{pointerInBanner=true;startBanner();});
+banner.addEventListener('mouseleave',()=>{pointerInBanner=false;startBanner();});
+banner.addEventListener('focusin',startBanner);
+banner.addEventListener('focusout',()=>queueMicrotask(startBanner));
+motionMedia.addEventListener('change',startBanner);
+document.addEventListener('visibilitychange',startBanner);
 
-document.querySelectorAll('[data-scene]').forEach(figure=>{
+const heroGates = [...document.querySelectorAll('[data-scene]')].map(figure=>{
   const p=byId(figure.dataset.scene);
   figure.removeAttribute('aria-hidden');
   figure.insertAdjacentHTML('afterbegin',gateMarkup(p));
-  watchGate(figure.querySelector('.gate-preview'),gateSettings(p));
+  figure.insertAdjacentHTML('beforeend','<button class="hero-3d btn btn-ghost" type="button" hidden>Показать в 3D</button><span class="hero-3d-status visually-hidden" role="status"></span>');
+  const host=figure.querySelector('.gate-preview'),button=figure.querySelector('button');
+  const status=figure.querySelector('[role="status"]');
+  gateOptions.set(host,gateSettings(p));
+  button.addEventListener('click',async()=>{
+    if(button.hasAttribute('aria-disabled'))return;
+    button.setAttribute('aria-disabled','true');
+    status.textContent='Готовим 3D-модель';
+    await loadGate(host);
+    const canvas=host.querySelector('canvas');
+    if(canvas){
+      if(document.activeElement===button)canvas.focus();
+      status.textContent='';
+      updateHero3d();
+    }else {
+      status.classList.remove('visually-hidden');
+      status.textContent='3D недоступно. Показан чертёж.';
+      if(document.activeElement===button)focusHeading();
+      button.hidden=true;
+    }
+    button.removeAttribute('aria-disabled');
+  });
+  return {host,button};
 });
+let heroIdle = false;
+function updateHero3d() {
+  const automatic = canAutoLoadHero(), enabled = accepts3d();
+  for (const {host,button} of heroGates) {
+    if(enabled && automatic && heroIdle && document.activeElement !== button && !gateViews.has(host))gateObserver.observe(host);
+    else gateObserver.unobserve(host);
+    button.hidden = !enabled || gateViews.has(host) || (automatic && document.activeElement !== button);
+  }
+}
+updateHero3d();
+window.addEventListener('load', () => {
+  const start=()=>{heroIdle=true;updateHero3d();};
+  if ('requestIdleCallback' in window) requestIdleCallback(start);
+  else setTimeout(start, 0);
+}, { once: true });
+navigator.connection?.addEventListener('change',updateHero3d);
 
 const revealTargets = new Set();
 const revealObserver = new IntersectionObserver(entries => {
@@ -844,5 +995,5 @@ new MutationObserver(syncContactBar).observe(layer, { childList: true });
 document.addEventListener('focusin', syncContactBar);
 document.addEventListener('focusout', () => queueMicrotask(syncContactBar));
 window.visualViewport?.addEventListener('resize', syncContactBar);
-window.addEventListener('hashchange',route);
-route(); show(0);
+window.addEventListener('hashchange',()=>route({navigate:true}));
+route();

@@ -39,6 +39,57 @@ def check_phone(page):
     print('Phone: typed/pasted +79991234567 / 89991234567 / 9991234567, + 7, brackets/dashes and surrounding spaces normalize correctly; Backspace works.')
 
 
+def check_keyboard(page):
+    page.goto(BASE)
+    page.locator('.skip-link').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('main')).to_be_focused()
+    assert page.locator('main #banner').is_visible()
+    page.locator('.slide.on .hero-config').focus()
+    page.keyboard.press('Enter')
+    expect(page.locator('#app h1')).to_be_focused()
+
+    city = page.locator('header [data-modal=city]')
+    city.focus()
+    page.keyboard.press('Enter')
+    dialog = page.get_by_role('dialog', name='Выберите город')
+    expect(dialog.get_by_role('heading')).to_be_focused()
+    expect(page.locator('header')).to_have_attribute('inert', '')
+    page.keyboard.press('Escape')
+    expect(city).to_be_focused()
+
+    page.goto(BASE + '/#item-1001')
+    compare = page.locator('[data-cmp="1001"]').first
+    expect(compare).to_have_attribute('aria-pressed', 'false')
+    compare.focus()
+    page.keyboard.press('Space')
+    expect(compare).to_have_attribute('aria-pressed', 'true')
+    expect(compare).to_be_focused()
+
+    callback = page.locator('header [data-modal=call]')
+    callback.focus()
+    page.keyboard.press('Enter')
+    form = page.get_by_role('dialog', name='Заказать звонок').locator('form')
+    form.locator('[name=name]').fill('Проверка')
+    phone = form.locator('[name=phone]')
+    phone.fill('123')
+    form.locator('[name=consent]').check()
+    form.locator('button[type=submit]').focus()
+    page.keyboard.press('Enter')
+    expect(phone).to_be_focused()
+    expect(phone).to_have_attribute('aria-invalid', 'true')
+    expect(phone).to_have_accessible_description('Укажите российский номер телефона, например +7 (999) 123-45-67.')
+    phone.fill(PHONE)
+    expect(phone).not_to_have_attribute('aria-invalid', 'true')
+    page.keyboard.press('Escape')
+    expect(callback).to_be_focused()
+
+    page.locator('header .logo').click()
+    expect(page.locator('main')).to_be_focused()
+    expect(page.locator('#banner')).to_be_visible()
+    assert page.evaluate('scrollY') == 0
+
+
 def check_product_choice(page):
     product_id = page.evaluate("() => PRODUCTS.find(p => p.cat === 'sliding').id")
     page.goto(BASE + f'/#item-{product_id}')
@@ -57,6 +108,26 @@ def check_product_choice(page):
     assert data['door'] == 'Откатные ворота'
     page.keyboard.press('Escape')
     print('Product context: sliding category preselected, reset preserves it, explicit choice wins; callback uses product category.')
+
+
+def check_partnership_validation(page):
+    page.goto(BASE + '/#partners')
+    form = page.get_by_role('form', name='Заявка на сотрудничество')
+    form.locator('[name=name]').fill('Проверка')
+    form.locator('[name=phone]').fill(PHONE)
+    form.locator('[name=consent]').check()
+    submit = form.locator('button[type=submit]')
+    company = form.locator('[name=company]')
+    submit.click()
+    expect(company).to_be_focused()
+    expect(company).to_have_accessible_description('Укажите название компании.')
+    company.fill('Демо')
+    quantity = form.locator('[name=quantity]')
+    for value in ('0', '1.5'):
+        quantity.fill(value)
+        submit.click()
+        expect(quantity).to_be_focused()
+        expect(quantity).to_have_accessible_description('Введите целое количество ворот от 1.')
 
 
 def check_large_cart(page):
@@ -115,8 +186,12 @@ def check_cart_details(page):
     form.locator('[name=comment]').fill('Доставить после 18:00 <без потерь>')
     form.locator('[name=installation]').uncheck()
     form.locator('[name=consent]').check()
-    for selector in ('[data-qty="1001"][data-d="1"]', '[data-del="1002"]'):
-        page.locator(selector).click()
+    for selector, focus_after in (
+            ('[data-qty="1001"][data-d="1"]', '[data-qty="1001"][data-d="1"]'),
+            ('[data-del="1002"]', '[data-del="1001"]')):
+        page.locator(selector).focus()
+        page.keyboard.press('Enter')
+        expect(page.locator(focus_after)).to_be_focused()
         assert form.locator('[name=name]').input_value() == 'Проверка заказа'
         assert form.locator('[name=phone]').input_value().replace(' ', '').replace('(', '').replace(')', '').replace('-', '') == PHONE
         assert form.locator('[name=city]').input_value() == 'Уфа'
@@ -141,7 +216,9 @@ def main():
         page.goto(BASE)
         page.wait_for_load_state('networkidle')
         check_phone(page)
+        check_keyboard(page)
         check_product_choice(page)
+        check_partnership_validation(page)
         check_large_cart(page)
         check_city(page)
         check_cart_details(page)
