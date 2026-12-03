@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 import hmac
 import re
@@ -9,7 +10,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-from app import create_app
+from app import DOORS, EXTRA_FIELDS, create_app
 
 
 def test_entrypoint_disables_proxy_rewriting(tmp_path, monkeypatch):
@@ -43,7 +44,7 @@ def token(age=4):
 
 
 def payload():
-    return dict(name='Анна <b>', phone='+7 (999) 123-45-67', comment='<script>&', door='Секционные', consent=True, token=token())
+    return dict(name='Анна <b>', phone='+7 (999) 123-45-67', comment='<script>&', door='Гаражные ворота', consent=True, token=token())
 
 
 @pytest.fixture
@@ -99,6 +100,8 @@ def test_optional_empty(site, telegram):
 
 @pytest.mark.parametrize('phone,normalized', [
     ('+7 (999) 123-45-67', '+79991234567'),
+    ('+ 7 999 123 45 67', '+79991234567'),
+    ('  +7 (999) 123-45-67  ', '+79991234567'),
     ('8 999 123 45 67', '+79991234567'),
     ('89991234567', '+79991234567'),
     ('79991234567', '+79991234567'),
@@ -117,7 +120,7 @@ def test_russian_phone_formats(site, telegram, phone, normalized):
         assert db.execute('SELECT phone FROM leads').fetchone() == (normalized,)
 
 
-@pytest.mark.parametrize('phone', ['+8 999 123 45 67', '+9991234567', '8 999 123 45 67 доб. 2',
+@pytest.mark.parametrize('phone', ['+380501234567', '+12025550123', '+8 999 123 45 67', '+9991234567', '8 999 123 45 67 доб. 2',
                                   '8 999 123 45 67 / 8 495 123 45 67', '79991234+567'])
 def test_phone_errors_do_not_silently_change_a_number(site, telegram, phone):
     response = site[0].post('/api/lead', json={**payload(), 'phone': phone})
@@ -176,7 +179,7 @@ def test_native_form_preserves_fields_and_redirects_after_success(site, telegram
     assert 'value="Анна &lt;b&gt;"' in invalid.text
     assert 'value="неполный номер"' in invalid.text
     assert '&lt;script&gt;&amp;</textarea>' in invalid.text
-    assert '<option selected>Секционные' in invalid.text
+    assert '<option selected>Гаражные ворота' in invalid.text
     assert 'name="consent" required checked' in invalid.text
     assert 'aria-invalid="true" aria-describedby="lead-phone-error lead-phone-hint" autofocus' in invalid.text
     assert 'id="lead-phone-error" >Укажите российский номер телефона' in invalid.text
@@ -189,7 +192,7 @@ def test_native_form_preserves_fields_and_redirects_after_success(site, telegram
         success = client.post('/api/lead', data=data, follow_redirects=False)
         assert success.status_code == 303
         assert success.headers['location'] == '/?lead=accepted#form-status'
-        assert 'Заявка принята.' in client.get(success.headers['location']).text
+        assert 'Заявка отправлена,' in client.get(success.headers['location']).text
         duplicate = client.post('/api/lead', data=data, follow_redirects=False)
         assert duplicate.status_code == 303
         assert duplicate.headers['location'] == '/?lead=duplicate#lead'
@@ -274,6 +277,33 @@ def test_dedupe(site, telegram):
     assert telegram.call_count == 3
 
 
+@pytest.mark.parametrize('change', [
+    {'name': 'Другое имя'}, {'door': 'Автоматика'}, {'comment': 'Другой комментарий'},
+    *({key: 'Другое значение'} for key in EXTRA_FIELDS if key != 'section'),
+])
+def test_dedupe_keeps_different_content(site, telegram, change):
+    data = {**payload(), 'form_title': 'Заказать звонок'}
+    assert site[0].post('/api/lead', json=data).status_code == 200
+    assert site[0].post('/api/lead', json={**data, **change}).status_code == 200
+    assert telegram.call_count == 2
+
+
+def test_callback_does_not_block_order_but_ip_quota_still_applies(site, telegram):
+    callback = {**payload(), 'form_title': 'Заказать звонок', 'section': '#home'}
+    order = {**callback, 'form_title': 'Оформление заказа', 'cart_items': 'арт. 1001 × 2', 'section': '#cart'}
+    assert site[0].post('/api/lead', json=callback).status_code == 200
+    assert site[0].post('/api/lead', json=order).status_code == 200
+    assert site[0].post('/api/lead', json={**callback, 'section': '#item-1001'}).status_code == 409
+    assert site[0].post('/api/lead', json=order).status_code == 409
+    assert site[0].post('/api/lead', json={**order, 'cart_items': ''}).status_code == 200
+    assert site[0].post('/api/lead', json={**order, 'cart_items': 'арт. 1001 × 3'}).status_code == 429
+    with sqlite3.connect(site[1]) as db:
+        assert db.execute('SELECT form_title, cart_items FROM leads ORDER BY id').fetchall() == [
+            ('Заказать звонок', ''), ('Оформление заказа', 'арт. 1001 × 2'), ('Оформление заказа', ''),
+        ]
+    assert telegram.call_count == 3
+
+
 @pytest.mark.parametrize('native', [False, True])
 def test_quota_does_not_disclose_recent_leads(proxied_site, telegram, native):
     client, _ = proxied_site
@@ -320,7 +350,8 @@ def test_size_and_headers(site):
     assert response.headers['x-frame-options'] == 'DENY'
     assert response.headers['permissions-policy'] == 'camera=(), microphone=(), geolocation=()'
     assert response.headers['strict-transport-security'] == 'max-age=31536000'
-    assert 'unsafe-inline' not in response.headers['content-security-policy']
+    assert "script-src 'self';" in response.headers['content-security-policy']
+    assert "style-src 'self'; style-src-attr 'unsafe-inline';" in response.headers['content-security-policy']
     assert site[0].post('/api/lead', content='[').status_code == 400
     assert site[0].post('/api/lead', json=[]).status_code == 400
 
@@ -374,13 +405,14 @@ def test_json_parser_recursion_error_is_bad_request(site):
 def test_page_assets_negotiate_compression(site, path):
     client = site[0]
     plain = client.get(path, headers={'Accept-Encoding': 'identity'})
-    compressed = client.get(path, headers={'Accept-Encoding': 'gzip'})
+    compressed = client.send(client.build_request('GET', path, headers={'Accept-Encoding': 'gzip'}), stream=True)
     assert plain.status_code == compressed.status_code == 200
     assert 'content-encoding' not in plain.headers
     assert compressed.headers['content-encoding'] == 'gzip'
     assert compressed.headers['vary'] == 'Accept-Encoding'
-    assert int(compressed.headers['content-length']) < int(plain.headers['content-length'])
-    assert compressed.content == plain.content
+    raw = b''.join(compressed.iter_raw())
+    assert len(raw) < len(plain.content)
+    assert gzip.decompress(raw) == plain.content
 
 
 def test_index_compresses_without_changing_cache_or_security_headers(site):
@@ -389,7 +421,8 @@ def test_index_compresses_without_changing_cache_or_security_headers(site):
     assert response.headers['content-encoding'] == 'gzip'
     assert response.headers['vary'] == 'Accept-Encoding'
     assert response.headers['cache-control'] == 'no-store'
-    assert 'unsafe-inline' not in response.headers['content-security-policy']
+    assert "script-src 'self';" in response.headers['content-security-policy']
+    assert "style-src 'self'; style-src-attr 'unsafe-inline';" in response.headers['content-security-policy']
     assert 'name="token" value="' in response.text
 
 
@@ -398,3 +431,94 @@ def test_form_token_is_uncompressed_and_not_cached(site):
     assert response.status_code == 200
     assert response.headers['cache-control'] == 'no-store'
     assert 'content-encoding' not in response.headers
+
+
+def test_new_fields_are_escaped_and_persisted(site, telegram):
+    extras = {key: '<b>Тест & данные</b>' for key in EXTRA_FIELDS}
+    assert site[0].post('/api/lead', json={**payload(), **extras}).json() == {'ok': True}
+    message = telegram.call_args.kwargs['json']['text']
+    for label, _ in EXTRA_FIELDS.values():
+        assert f'{label}: &lt;b&gt;Тест &amp; данные&lt;/b&gt;' in message
+    with sqlite3.connect(site[1]) as db:
+        columns = ','.join(EXTRA_FIELDS)
+        assert db.execute(f'SELECT {columns} FROM leads').fetchone() == tuple(extras.values())
+
+
+def test_optional_fields_empty_are_not_sent(site, telegram):
+    assert site[0].post('/api/lead', json={**payload(), **dict.fromkeys(EXTRA_FIELDS, '')}).status_code == 200
+    message = telegram.call_args.kwargs['json']['text']
+    assert all(f'\n{label}:' not in message for label, _ in EXTRA_FIELDS.values())
+
+
+@pytest.mark.parametrize('key', EXTRA_FIELDS)
+@pytest.mark.parametrize('invalid', ['long', 'control', 'type'])
+def test_extra_field_validation(site, telegram, key, invalid):
+    value = {'long': 'я' * (EXTRA_FIELDS[key][1] + 1), 'control': 'A\x00B', 'type': []}[invalid]
+    assert site[0].post('/api/lead', json={**payload(), key: value}).status_code == 400
+    telegram.assert_not_called()
+
+
+@pytest.mark.parametrize('door', DOORS)
+def test_catalog_categories_accepted(site, telegram, door):
+    assert site[0].post('/api/lead', json={**payload(), 'door': door}).status_code == 200
+
+
+def test_consent_cannot_be_omitted(site, telegram):
+    data = payload()
+    del data['consent']
+    response = site[0].post('/api/lead', json=data)
+    assert response.status_code == 400
+    assert response.json()['field'] == 'consent'
+    telegram.assert_not_called()
+
+
+def test_migrates_existing_database_without_losing_leads(tmp_path, telegram):
+    path = tmp_path / 'old.sqlite3'
+    with sqlite3.connect(path) as db:
+        db.execute('CREATE TABLE leads (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, door TEXT, comment TEXT, source TEXT, created REAL, status TEXT)')
+        db.execute("INSERT INTO leads VALUES (1, 'Старая заявка', '+79990000000', 'Секционные', '', '/', 1, 'sent')")
+    for _ in range(2):
+        with TestClient(create_app(path)) as client:
+            assert client.get('/').status_code == 200
+    with sqlite3.connect(path) as db:
+        assert db.execute('SELECT name,status FROM leads').fetchall() == [('Старая заявка', 'sent')]
+        assert set(EXTRA_FIELDS) <= {row[1] for row in db.execute('PRAGMA table_info(leads)')}
+        assert db.execute('SELECT form_title,cart_items FROM leads').fetchone() == ('', '')
+
+
+def test_owner_design_has_no_inline_scripts_or_external_resources(site):
+    page = site[0].get('/').text
+    assert '<noscript>' in page and 'К основному содержанию' in page
+    assert '<script src="/static/app.js" defer></script>' in page
+    assert '<style>' not in page and '<script>' not in page
+    assert 'fonts.googleapis' not in page and 'TG_TOKEN' not in page
+    assert site[0].get('/privacy').status_code == 200
+
+
+def test_tattech_branding_and_vector_assets(site):
+    page = site[0].get('/').text
+    privacy = site[0].get('/privacy').text
+    script = site[0].get('/static/app.js').text
+    assert '<title>Tattech — ворота и автоматика</title>' in page
+    assert "const BRAND='Tattech'" in script
+    assert 'info@название.рф' in page
+    for content in (page, privacy, script):
+        assert 'НАЗВАНИЕ' not in content
+    for content in (page, privacy):
+        assert 'href="/static/favicon.svg"' in content
+    for name in ('logo.svg', 'logo-light.svg', 'favicon.svg'):
+        response = site[0].get('/static/' + name)
+        assert response.status_code == 200
+        assert '<path' in response.text
+        assert '<text' not in response.text and '<image' not in response.text
+
+
+def test_brand_button_colors_have_accessible_contrast(site):
+    css = site[0].get('/static/style.css').text
+    def luminance(color):
+        components = [int(color[index:index + 2], 16) / 255 for index in (0, 2, 4)]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in components]
+        return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+    for variable in ('accent', 'accent-h'):
+        color = re.search(r'--' + variable + r':#([0-9A-Fa-f]{6})', css)[1]
+        assert 1.05 / (luminance(color) + 0.05) >= 4.5
