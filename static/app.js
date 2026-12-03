@@ -169,7 +169,7 @@ function allows3d() {
 }
 async function loadGate(host) {
   if (!host.isConnected || host.dataset.loading || gateViews.has(host) || !allows3d()) return;
-  gateObserver.unobserve(host);
+  gateObserver?.unobserve(host);
   host.dataset.loading = 'true';
   host.setAttribute('aria-busy', 'true');
   try {
@@ -183,17 +183,17 @@ async function loadGate(host) {
     host.removeAttribute('aria-busy');
   }
 }
-const gateObserver = new IntersectionObserver(entries => {
+const gateObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
   for (const {isIntersecting,target} of entries) {
     if (!target.isConnected) gateObserver.unobserve(target);
     else if (isIntersecting && (!target.closest('[data-scene]') || canAutoLoadHero())) loadGate(target);
   }
-}, { threshold: 0.05 });
+}, { threshold: 0.05 }) : null;
 function watchGate(host, options) {
   gateOptions.set(host, options);
   const view = gateViews.get(host);
   if (view) view.update(options);
-  else gateObserver.observe(host);
+  else gateObserver?.observe(host);
 }
 function cleanGates() {
   for (const [host, view] of gateViews) if (!host.isConnected) { view.dispose(); gateViews.delete(host); }
@@ -207,7 +207,7 @@ function gateMarkup(p) {
 motionMedia.addEventListener('change', () => {
   if (motionMedia.matches) {
     gateViews.forEach(view => view.dispose()); gateViews.clear();
-  } else document.querySelectorAll('#app .gate-preview').forEach(host => gateObserver.observe(host));
+  } else document.querySelectorAll('#app .gate-preview').forEach(host => gateObserver?.observe(host));
   updateHero3d();
 });
 
@@ -935,8 +935,8 @@ let heroIdle = false;
 function updateHero3d() {
   const automatic = canAutoLoadHero(), enabled = accepts3d();
   for (const {host,button} of heroGates) {
-    if(enabled && automatic && heroIdle && document.activeElement !== button && !gateViews.has(host))gateObserver.observe(host);
-    else gateObserver.unobserve(host);
+    if(enabled && automatic && heroIdle && document.activeElement !== button && !gateViews.has(host))gateObserver?.observe(host);
+    else gateObserver?.unobserve(host);
     button.hidden = !enabled || gateViews.has(host) || (automatic && document.activeElement !== button);
   }
 }
@@ -949,7 +949,7 @@ window.addEventListener('load', () => {
 navigator.connection?.addEventListener('change',updateHero3d);
 
 const revealTargets = new Set();
-const revealObserver = new IntersectionObserver(entries => {
+const revealObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
   for (const entry of entries) if (entry.isIntersecting) {
     const element = entry.target;
     element.classList.add('is-visible'); revealObserver.unobserve(element);
@@ -964,10 +964,10 @@ const revealObserver = new IntersectionObserver(entries => {
       requestAnimationFrame(count);
     }
   }
-}, { threshold: 0.08 });
+}, { threshold: 0.08 }) : null;
 function enhanceMotion(root) {
   for (const element of revealTargets) if (!element.isConnected) { revealObserver.unobserve(element); revealTargets.delete(element); }
-  if (motionMedia.matches) return;
+  if (motionMedia.matches || !revealObserver) return;
   root.querySelectorAll('section.band,.pcard,[data-count]').forEach(element => {
     if (!element.dataset.count) element.classList.add('reveal');
     revealTargets.add(element);
@@ -989,9 +989,17 @@ mobileContact.innerHTML = `<a href="${document.querySelector('.hm-phone').getAtt
 document.body.append(mobileContact); document.body.classList.add('has-contact-bar');
 function syncContactBar() {
   const editing = document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]),textarea,select');
-  mobileContact.hidden = !!layer.firstElementChild || !!editing;
+  const formVisible = [...document.querySelectorAll('form.lead-form')].some(form => {
+    const rect = form.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
+  });
+  mobileContact.hidden = !!layer.firstElementChild || !!editing || formVisible;
+  mobileContact.inert = mobileContact.hidden;
 }
 new MutationObserver(syncContactBar).observe(layer, { childList: true });
+new MutationObserver(syncContactBar).observe(document.getElementById('app'), { childList: true });
+window.addEventListener('scroll', syncContactBar, { passive: true });
+window.addEventListener('resize', syncContactBar);
 document.addEventListener('focusin', syncContactBar);
 document.addEventListener('focusout', () => queueMicrotask(syncContactBar));
 window.visualViewport?.addEventListener('resize', syncContactBar);
