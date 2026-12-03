@@ -18,6 +18,9 @@ def rendered(page, selector):
     canvas = page.locator(selector)
     expect(canvas).to_be_visible(timeout=30000)
     expect(canvas).to_have_attribute('data-frames', re.compile(r'\d+'), timeout=30000)
+    fallback = canvas.locator('..').locator('.gate-fallback')
+    expect(fallback).to_be_hidden()
+    expect(fallback).to_have_css('display', 'none')
     return canvas
 
 
@@ -61,9 +64,17 @@ def main():
         assert canvas.get_attribute('data-frames') == paused
         page.evaluate('() => {delete document.hidden;document.dispatchEvent(new Event("visibilitychange"));}')
         print('Rendering pauses off-screen and on hidden-document visibility event.')
-        page.set_viewport_size({'width': 390, 'height': 1400})
-        page.evaluate('scrollTo(0,0)')
-        page.screenshot(path=str(OUT / 'premium_home_390.png'), scale='css')
+        for width in (1440, 390):
+            page.set_viewport_size({'width': width, 'height': 1100 if width == 1440 else 1400})
+            page.evaluate('scrollTo(0,0)')
+            for index in range(3):
+                page.evaluate('(index) => {banner.classList.add("paused");show(index);}', index)
+                scene = rendered(page, '.slide.on .gate-canvas')
+                page.locator('.slide.on').evaluate('(el) => Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished))')
+                scene.screenshot(path=str(OUT / f'premium_hero_slide_{index}_{width}.png'), scale='css')
+                if index == 0:
+                    page.screenshot(path=str(OUT / f'premium_home_{width}.png'), scale='css')
+        print('Hero: all three slides at 1440/390 have display:none SVG fallbacks after WebGL rendering; six screenshots saved.')
         page.set_viewport_size({'width': 1440, 'height': 1400})
         page.goto(BASE + '/#config')
         canvas = rendered(page, '#configPreview .gate-canvas')
@@ -99,9 +110,12 @@ def main():
         page.mouse.down(); page.mouse.move(box['x'] + box['width'] / 2 + 80, box['y'] + box['height'] / 2 - 30, steps=8); page.mouse.up()
         canvas.focus(); canvas.press('ArrowLeft')
         page.locator('h1').click()
+        rendered(page, '#configPreview .gate-canvas')
         page.screenshot(path=str(OUT / 'premium_config_1440.png'), scale='css')
         page.set_viewport_size({'width': 390, 'height': 1850})
+        rendered(page, '#configPreview .gate-canvas')
         page.screenshot(path=str(OUT / 'premium_config_390.png'), scale='css')
+        print('Configurator: SVG fallback display:none with WebGL at 1440/390; screenshots refreshed.')
         page.set_viewport_size({'width': 390, 'height': 1000})
         bar = page.locator('.mobile-contact')
         expect(bar).to_be_visible()

@@ -112,6 +112,7 @@ export function createGate(host, initial) {
     camera.updateProjectionMatrix();
     pose((1 - Math.cos(elapsed * Math.PI / 8)) / 2);
     renderer.render(scene, camera);
+    host.classList.add('is-3d');
   }
   function tick(now) {
     frame = 0;
@@ -124,6 +125,7 @@ export function createGate(host, initial) {
     world.rotation.y += (targetY - world.rotation.y) * 0.12;
     pose((1 - Math.cos(elapsed * Math.PI / 8)) / 2);
     renderer.render(scene, camera);
+    host.classList.add('is-3d');
     canvas.dataset.frames = String(renderer.info.render.frame);
   }
   function schedule() {
@@ -147,11 +149,11 @@ export function createGate(host, initial) {
     targetX = THREE.MathUtils.clamp(targetX + (event.key === 'ArrowUp' ? -0.1 : event.key === 'ArrowDown' ? 0.1 : 0), -0.25, 0.25);
   }
   function contextLost(event) { event.preventDefault(); lost = true; host.classList.remove('is-3d'); schedule(); }
-  function contextRestored() { lost = false; host.classList.add('is-3d'); schedule(); }
+  function contextRestored() { lost = false; schedule(); }
   for (const [name, handler] of [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['lostpointercapture', up], ['keydown', key], ['webglcontextlost', contextLost], ['webglcontextrestored', contextRestored]]) canvas.addEventListener(name, handler);
   document.addEventListener('visibilitychange', schedule);
   try { update(initial); } catch (error) { renderer.dispose(); clearModel(); throw error; }
-  host.append(canvas); host.classList.add('is-3d');
+  host.append(canvas);
   return {
     update,
     dispose() {
