@@ -712,11 +712,13 @@ function setFieldError(input,message){
   else input.removeAttribute('aria-describedby');
 }
 function validateLead(form){
-  const {name,phone,consent}=form.elements;
+  const {company,name,phone,quantity,consent}=form.elements;
   const length=[...name.value.trim()].length;
   const messages=[
+    ...(company ? [[company,!company.value.trim()?'Укажите название компании.':'']] : []),
     [name,!length?'Укажите ваше имя.':length<2||length>250?'Введите имя от 2 до 250 символов.':''],
     [phone,!phone.validity.valid?'Укажите российский номер телефона, например +7 (999) 123-45-67.':''],
+    ...(quantity ? [[quantity,!quantity.validity.valid?'Введите целое количество ворот от 1.':'']] : []),
     [consent,!consent.checked?'Подтвердите согласие на обработку персональных данных.':''],
   ];
   for(const [input,message] of messages)setFieldError(input,message);

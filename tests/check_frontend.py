@@ -105,6 +105,26 @@ def check_product_choice(page):
     print('Product context: sliding category preselected, reset preserves it, explicit choice wins; callback uses product category.')
 
 
+def check_partnership_validation(page):
+    page.goto(BASE + '/#partners')
+    form = page.get_by_role('form', name='Заявка на сотрудничество')
+    form.locator('[name=name]').fill('Проверка')
+    form.locator('[name=phone]').fill(PHONE)
+    form.locator('[name=consent]').check()
+    submit = form.locator('button[type=submit]')
+    company = form.locator('[name=company]')
+    submit.click()
+    expect(company).to_be_focused()
+    expect(company).to_have_accessible_description('Укажите название компании.')
+    company.fill('Демо')
+    quantity = form.locator('[name=quantity]')
+    for value in ('0', '1.5'):
+        quantity.fill(value)
+        submit.click()
+        expect(quantity).to_be_focused()
+        expect(quantity).to_have_accessible_description('Введите целое количество ворот от 1.')
+
+
 def check_large_cart(page):
     page.evaluate('() => { S.cart = Object.fromEntries(PRODUCTS.map(p => [p.id, 999])); save(); }')
     page.goto(BASE + '/#cart')
@@ -193,6 +213,7 @@ def main():
         check_phone(page)
         check_keyboard(page)
         check_product_choice(page)
+        check_partnership_validation(page)
         check_large_cart(page)
         check_city(page)
         check_cart_details(page)
