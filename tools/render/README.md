@@ -1,8 +1,8 @@
-# Offline Blender hero approval stills
+# Offline Blender hero renders
 
-**Stills only.** These scripts do not change the site, hero, configurator or any
-runtime assets. No video or opening animation is implemented at this stage.
-Obtain owner approval of composition/materials before planning animation.
+These scripts produce approval stills and offline hero loops. They do not change
+the site, hero, configurator or runtime assets. Rendered media stay outside git.
+See [VIDEO.md](VIDEO.md) for resumable motion rendering and encoding.
 
 ## Environment and lighting asset
 
@@ -148,5 +148,5 @@ Downloader regression tests (normal download/cache, absent arguments/destination
 corruption, changed pin, wrong size, network failure):
 
 ```sh
-PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tools/render -p 'test_*.py' -v
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -m unittest discover -s tools/render -p 'test_*.py' -v
 ```
