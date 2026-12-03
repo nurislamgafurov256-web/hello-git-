@@ -25,6 +25,22 @@ def check_phone(page):
     print('Phone: typed and pasted +79991234567 / 89991234567 / 9991234567 correct; Backspace works.')
 
 
+def check_product_choice(page):
+    page.goto(BASE + '/#item-1001')
+    page.locator('header [data-modal=calc]').click()
+    form = page.locator('#layer form.lead-form')
+    form.locator('[name=door]').select_option(label='Автоматика')
+    data = form.evaluate('(form) => leadPayload(form)')
+    assert data['door'] == 'Автоматика'
+    assert 'арт. 1001' in data['product']
+    page.keyboard.press('Escape')
+    page.locator('header [data-modal=call]').click()
+    data = page.locator('#layer form.lead-form').evaluate('(form) => leadPayload(form)')
+    assert data['door'] == 'Гаражные ворота'
+    page.keyboard.press('Escape')
+    print('Product context: explicit gate choice wins; absent choice falls back to product category.')
+
+
 def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -35,6 +51,7 @@ def main():
         page.goto(BASE)
         page.wait_for_load_state('networkidle')
         check_phone(page)
+        check_product_choice(page)
         browser.close()
 
 

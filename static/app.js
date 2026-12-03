@@ -521,7 +521,7 @@ function leadPayload(form) {
   const category = CATS.find(cat => cat.id === location.hash.slice(5));
   if (product) {
     data.product = `${product.name} (арт. ${product.id})`;
-    data.door = CATS.find(cat => cat.id === product.cat).name;
+    if (!data.door) data.door = CATS.find(cat => cat.id === product.cat).name;
   } else if (!data.door && category) data.door = category.name;
   if (form.elements.installation) data.installation = form.elements.installation.checked ? 'Да' : 'Нет';
   if (data.project_file instanceof File) data.project_file = data.project_file.name;
