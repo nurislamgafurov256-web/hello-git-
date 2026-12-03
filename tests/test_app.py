@@ -275,6 +275,33 @@ def test_dedupe(site, telegram):
     assert telegram.call_count == 3
 
 
+@pytest.mark.parametrize('change', [
+    {'name': 'Другое имя'}, {'door': 'Автоматика'}, {'comment': 'Другой комментарий'},
+    *({key: 'Другое значение'} for key in EXTRA_FIELDS if key != 'section'),
+])
+def test_dedupe_keeps_different_content(site, telegram, change):
+    data = {**payload(), 'form_title': 'Заказать звонок'}
+    assert site[0].post('/api/lead', json=data).status_code == 200
+    assert site[0].post('/api/lead', json={**data, **change}).status_code == 200
+    assert telegram.call_count == 2
+
+
+def test_callback_does_not_block_order_but_ip_quota_still_applies(site, telegram):
+    callback = {**payload(), 'form_title': 'Заказать звонок', 'section': '#home'}
+    order = {**callback, 'form_title': 'Оформление заказа', 'cart_items': 'арт. 1001 × 2', 'section': '#cart'}
+    assert site[0].post('/api/lead', json=callback).status_code == 200
+    assert site[0].post('/api/lead', json=order).status_code == 200
+    assert site[0].post('/api/lead', json={**callback, 'section': '#item-1001'}).status_code == 409
+    assert site[0].post('/api/lead', json=order).status_code == 409
+    assert site[0].post('/api/lead', json={**order, 'cart_items': ''}).status_code == 200
+    assert site[0].post('/api/lead', json={**order, 'cart_items': 'арт. 1001 × 3'}).status_code == 429
+    with sqlite3.connect(site[1]) as db:
+        assert db.execute('SELECT form_title, cart_items FROM leads ORDER BY id').fetchall() == [
+            ('Заказать звонок', ''), ('Оформление заказа', 'арт. 1001 × 2'), ('Оформление заказа', ''),
+        ]
+    assert telegram.call_count == 3
+
+
 @pytest.mark.parametrize('native', [False, True])
 def test_quota_does_not_disclose_recent_leads(proxied_site, telegram, native):
     client, _ = proxied_site

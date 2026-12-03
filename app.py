@@ -247,7 +247,11 @@ def create_app(db_path=None):
             recent = recent_attempts(attempts, ip, now)
             if len(recent) >= 3:
                 return error('Слишком много заявок. Попробуйте через 10 минут.', 429, form_token=data['token'])
-            if db.execute('SELECT 1 FROM leads WHERE phone=? AND created>?', (phone, now - 600)).fetchone():
+            content = {'name': name, 'door': door, 'comment': comment,
+                       **{key: value for key, value in extras.items() if key != 'section'}}
+            same_content = ' AND '.join(f'{key}=?' for key in content)
+            if db.execute(f'SELECT 1 FROM leads WHERE phone=? AND created>? AND {same_content}',
+                          (phone, now - 600, *content.values())).fetchone():
                 if native:
                     return RedirectResponse('/?lead=duplicate#lead', status_code=303)
                 return error(DUPLICATE, 409)
