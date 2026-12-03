@@ -23,8 +23,16 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).parent
-DOORS = ('Секционные', 'Рулонные', 'Распашные')
-ACCEPTED = 'Спасибо! Заявка принята. Специалист скоро вам позвонит.'
+DOORS = ('Гаражные ворота', 'Откатные ворота', 'Распашные ворота', 'Промышленные ворота', 'Рольворота', 'Шлагбаумы', 'Автоматика', 'Пульты и аксессуары', 'Пока не знаю')
+EXTRA_FIELDS = {
+    'form_title': ('Форма', 120), 'city': ('Город', 80),
+    'opening_size': ('Размер проёма', 120), 'cart_items': ('Корзина', 2000),
+    'section': ('Раздел', 160), 'installation': ('Замер и монтаж', 20),
+    'company': ('Компания', 160), 'object_type': ('Тип объекта', 100),
+    'quantity': ('Количество ворот', 20), 'project_file': ('Имя файла проекта', 160),
+    'product': ('Товар', 240),
+}
+ACCEPTED = 'Спасибо! Заявка отправлена, мы скоро перезвоним.'
 DUPLICATE = 'Заявка с этим номером уже принята. Мы скоро позвоним.'
 FORM_CONTENT_TYPE = 'application/x-www-form-urlencoded'
 
@@ -52,6 +60,10 @@ def create_app(db_path=None):
     token_attempts = {}
     with sqlite3.connect(database) as db:
         db.execute('CREATE TABLE IF NOT EXISTS leads (id INTEGER PRIMARY KEY, name TEXT, phone TEXT, door TEXT, comment TEXT, source TEXT, created REAL, status TEXT)')
+        columns = {row[1] for row in db.execute('PRAGMA table_info(leads)')}
+        for column in EXTRA_FIELDS:
+            if column not in columns:
+                db.execute(f'ALTER TABLE leads ADD COLUMN {column} TEXT NOT NULL DEFAULT ""')
 
     def signature(stamp):
         return hmac.new(secret.encode(), stamp.encode(), hashlib.sha256).hexdigest()
@@ -136,7 +148,7 @@ def create_app(db_path=None):
             request._body = body
             response = await call_next(request)
         response.headers.update({
-            'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
             'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff',
             'Referrer-Policy': 'strict-origin-when-cross-origin',
             'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
@@ -192,6 +204,12 @@ def create_app(db_path=None):
             return error('Некорректный запрос')
         if data.get('website'):
             return accepted()
+        extras = {}
+        for key, (label, maximum) in EXTRA_FIELDS.items():
+            value = data.get(key, '')
+            if not isinstance(value, str) or len(value) > maximum or has_disallowed_controls(value):
+                return error(f'Проверьте поле «{label}» (не более {maximum} символов).')
+            extras[key] = value.strip()
         name, phone, comment, door = (data.get(key, '') for key in ('name', 'phone', 'comment', 'door'))
         if not all(isinstance(v, str) for v in (name, phone, comment, door)):
             return error('Проверьте поля формы')
@@ -237,11 +255,14 @@ def create_app(db_path=None):
             source = '/'
             cursor = db.execute('INSERT INTO leads(name,phone,door,comment,source,created,status) VALUES(?,?,?,?,?,?,?)', (name, phone, door, comment, source, now, 'pending'))
             lead_id = cursor.lastrowid
+            assignments = ','.join(f'{key}=?' for key in extras)
+            db.execute(f'UPDATE leads SET {assignments} WHERE id=?', (*extras.values(), lead_id))
         esc = html.escape
         message = (f'🔔 <b>Новая заявка</b>\nИмя: {esc(name)}\n'
                    f'Телефон: <a href="tel:{phone}">{phone}</a>\nТип ворот: {esc(door or "Не выбран")}\n'
                    f'Комментарий: {esc(comment or "—")}\n'
                    f'Время: {datetime.fromtimestamp(now, ZoneInfo("Europe/Moscow")).strftime("%d.%m.%Y %H:%M")} (МСК)\nИсточник: {source}')
+        message += ''.join(f'\n{label}: {esc(extras[key])}' for key, (label, _) in EXTRA_FIELDS.items() if extras[key])
         status = 'failed'
         try:
             async with httpx.AsyncClient(timeout=8) as client:
