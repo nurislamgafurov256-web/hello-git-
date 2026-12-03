@@ -464,3 +464,32 @@ def test_owner_design_has_no_inline_scripts_or_external_resources(site):
     assert '<style>' not in page and '<script>' not in page
     assert 'fonts.googleapis' not in page and 'TG_TOKEN' not in page
     assert site[0].get('/privacy').status_code == 200
+
+
+def test_tattech_branding_and_vector_assets(site):
+    page = site[0].get('/').text
+    privacy = site[0].get('/privacy').text
+    script = site[0].get('/static/app.js').text
+    assert '<title>Tattech — ворота и автоматика</title>' in page
+    assert "const BRAND='Tattech'" in script
+    assert 'info@название.рф' in page
+    for content in (page, privacy, script):
+        assert 'НАЗВАНИЕ' not in content
+    for content in (page, privacy):
+        assert 'href="/static/favicon.svg"' in content
+    for name in ('logo.svg', 'logo-light.svg', 'favicon.svg'):
+        response = site[0].get('/static/' + name)
+        assert response.status_code == 200
+        assert '<path' in response.text
+        assert '<text' not in response.text and '<image' not in response.text
+
+
+def test_brand_button_colors_have_accessible_contrast(site):
+    css = site[0].get('/static/style.css').text
+    def luminance(color):
+        components = [int(color[index:index + 2], 16) / 255 for index in (0, 2, 4)]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in components]
+        return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+    for variable in ('accent', 'accent-h'):
+        color = re.search(r'--' + variable + r':#([0-9A-Fa-f]{6})', css)[1]
+        assert 1.05 / (luminance(color) + 0.05) >= 4.5

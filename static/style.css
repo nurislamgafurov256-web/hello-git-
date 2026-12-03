@@ -9,7 +9,7 @@
 :root{
   --bg:#F3F4F6; --surface:#FFFFFF; --ink:#0F1419; --muted:#5B6570; --line:#DFE3E7; --soft:#EDF0F2;
   --steel:#141B22; --steel-2:#0C1116; --steel-ink:#E9EDF1; --steel-line:rgba(255,255,255,.12);
-  --accent:#1F5FAE; --accent-h:#184D8F; --accent-ink:#FFFFFF;
+  --accent:#046ED2; --accent-h:#035BAE; --accent-ink:#FFFFFF;
   --sale:#C62828; --ok:#2E7D32;
   --pic:#F6F7F8; --draw:#2B3540;
   --f-display:"Manrope","Segoe UI",Roboto,Arial,sans-serif;
@@ -63,11 +63,11 @@ p{margin:0}
 /* ярус 2 */
 .hm{background:var(--surface);border-bottom:1px solid var(--line)}
 .hm .wrap{display:flex;align-items:center;gap:28px;padding-block:16px}
-.logo{display:flex;align-items:center;gap:12px;text-decoration:none;flex:none}
-.logo-mark{width:42px;height:42px;border-radius:3px;background:var(--ink);color:var(--bg);display:grid;place-items:center}
-.logo-mark svg *{stroke:currentColor}
-.logo-name{font-family:var(--f-display);font-size:22px;font-weight:800;letter-spacing:.04em;line-height:1}
+.logo{display:flex;flex-direction:column;align-items:flex-start;gap:0;text-decoration:none;flex:none}
+.logo-wordmark{display:block;width:160px;height:auto}
 .logo-sub{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.footer-brand{padding-top:32px}
+.footer-brand .logo-sub{color:var(--steel-ink)}
 .hm-info{display:flex;gap:28px;margin-left:auto;align-items:center}
 .hm-i{display:grid;gap:2px;font-size:13px;line-height:1.35}
 .hm-i span{color:var(--muted)}
@@ -236,7 +236,7 @@ p{margin:0}
 .form{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:24px;display:grid;gap:14px}
 .form label{display:grid;gap:6px;font-size:13px;font-weight:500;color:var(--muted)}
 .form input,.form select,.form textarea{width:100%;font:inherit;font-size:15px;padding:12px 13px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink)}
-.form input:focus,.form select:focus,.form textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px rgba(31,95,174,.15)}
+.form input:focus,.form select:focus,.form textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px rgba(4,110,210,.15)}
 .form .chk{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink)}
 .form .chk input{width:18px;height:18px;accent-color:var(--accent)}
 .fine{font-size:12px;color:var(--muted);font-weight:400}
@@ -332,7 +332,7 @@ footer{background:var(--steel-2);color:var(--steel-ink);font-size:14px}
   .city-list{grid-template-columns:1fr 1fr}
 }
 @media (max-width:600px){
-  .ic{padding:4px 3px}.hm-icons{gap:0}.hm .wrap{gap:6px}.logo-mark{width:36px;height:36px}
+  .ic{padding:4px 3px}.hm-icons{gap:0}.hm .wrap{gap:6px}
   .grid,.cat-layout .grid{grid-template-columns:1fr 1fr;gap:10px}
   .pbody{padding:10px 10px 12px}
   .price{font-size:17px}
@@ -341,7 +341,7 @@ footer{background:var(--steel-2);color:var(--steel-ink);font-size:14px}
   .tiles{grid-template-columns:1fr 1fr}
   .tile div:last-child{padding:2px 12px 14px}.tile b{font-size:15px}.tile small{font-size:12px}
   .logo-sub{display:none}
-  .logo-name{font-size:19px}
+  .logo-wordmark{width:142px}
   .ic span.lbl{display:none}
   .crow{grid-template-columns:64px 1fr auto;grid-template-areas:"p n d" "p q s";gap:10px 12px}
   .crow .pic{width:64px;height:64px;grid-area:p}
