@@ -171,12 +171,13 @@ async function loadGate(host) {
   try {
     gateModule ||= import('/static/gate3d.js');
     const module = await gateModule;
-    if (host.isConnected && allows3d()) gateViews.set(host, module.createGate(host, gateOptions.get(host)));
+    if (host.isConnected && allows3d() && (!host.matches('.hero-film') || heroCanLoad(host))) gateViews.set(host, module.createGate(host, gateOptions.get(host)));
   } catch {
     host.dataset.fallback = 'true';
+    if(host.matches('.hero-film')){host.dataset.glbFailed='true';updateHeroVideo();}
   } finally {
     delete host.dataset.loading;
-    host.removeAttribute('aria-busy');
+    if(!gateViews.has(host))host.removeAttribute('aria-busy');
   }
 }
 const gateObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
@@ -882,6 +883,7 @@ const heroFilms=[...banner.querySelectorAll('[data-video]')].map(figure=>{
   });
   video.addEventListener('error',()=>failHeroVideo(figure,video));
   figure.append(video);
+  figure.addEventListener('gateerror',()=>{figure.dataset.glbFailed='true';updateHeroVideo();});
   return {figure,video};
 });
 function allowsHeroVideo(){
@@ -890,21 +892,38 @@ function allowsHeroVideo(){
 function failHeroVideo(figure,video){
   figure.dataset.failed='true';figure.classList.remove('video-ready');video.pause();
 }
+function prefersHero3D(figure){
+  return !mobileVideo.matches&&allowsHeroVideo()&&!figure.dataset.glbFailed&&allows3d();
+}
+function heroCanLoad(figure){
+  return prefersHero3D(figure)&&bannerVisible&&visibleFilms.has(figure)&&!banner.hidden&&figure.closest('.slide').classList.contains('on');
+}
 function heroCanPlay(figure){
   return allowsHeroVideo()&&bannerVisible&&visibleFilms.has(figure)&&!banner.hidden&&!banner.classList.contains('paused')&&figure.closest('.slide').classList.contains('on')&&!figure.dataset.failed;
 }
 function updateHeroVideo(){
   const small=mobileVideo.matches;
   for(const {figure,video} of heroFilms){
+    const model=prefersHero3D(figure);
+    if(heroCanLoad(figure)){
+      figure.removeAttribute('aria-hidden');figure.setAttribute('role','group');figure.setAttribute('aria-label','Интерактивная модель ворот');
+      const type=figure.dataset.video;
+      gateOptions.set(figure,{type,width:type==='garage'?3000:4000,height:type==='garage'?2200:2000,color:'#383e42',automation:true});
+      loadGate(figure);
+    }else{
+      const view=gateViews.get(figure);
+      if(view){view.dispose();gateViews.delete(figure);}
+      figure.setAttribute('aria-hidden','true');figure.removeAttribute('role');figure.removeAttribute('aria-label');
+    }
     const prefix=`/static/video/blender_${figure.dataset.video}`;
     video.poster=`${prefix}_poster${small?'_720':''}.jpg`;
     const variant=small?'720':'1280';
-    if(!allowsHeroVideo()||(video.dataset.variant&&video.dataset.variant!==variant)){
+    if(model||!allowsHeroVideo()||(video.dataset.variant&&video.dataset.variant!==variant)){
       video.pause();video.replaceChildren();video.removeAttribute('src');
       delete video.dataset.variant;delete figure.dataset.failed;
       figure.classList.remove('video-ready');video.load();
     }
-    if(!heroCanPlay(figure)){video.pause();video.preload='none';continue;}
+    if(model||!heroCanPlay(figure)){video.pause();video.preload='none';continue;}
     if(!video.dataset.variant){
       for(const format of ['webm','mp4']){
         const source=document.createElement('source');

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 from playwright.sync_api import expect, sync_playwright
-from check_hero_video import check_hero
+from check_hero_video import check_hero, check_glb_hero
 
 
 BASE = os.getenv('FRONTEND_URL', 'http://127.0.0.1:8094')
@@ -31,6 +31,7 @@ def main():
             args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
         )
         check_hero(browser, BASE, OUT)
+        check_glb_hero(browser, BASE, OUT)
         errors, violations = [], []
         context = browser.new_context(viewport={'width': 1440, 'height': 1100}, device_scale_factor=3)
         page = context.new_page()
@@ -45,7 +46,7 @@ def main():
         canvas = rendered(page, '#configPreview .gate-canvas')
         assert any('three.module' in url for url in requested)
         assert not any('/static/video/' in url and '_loop' in url for url in requested)
-        print('Configurator: Three.js loads only in #config; no hero video download on direct config navigation.')
+        print('Configurator: GLB/Three.js loads in #config; no hero video download on direct config navigation.')
         controls = page.locator('#configControls')
         # Independent calculation from RAW checks the public estimate formula.
         expected = page.evaluate('''() => {

@@ -1,7 +1,16 @@
 """Hero playback checks shared by the optional premium browser audit."""
 import hashlib
 
-from playwright.sync_api import expect
+import os
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+
+def video_context(browser, **options):
+    context=browser.new_context(**options)
+    context.add_init_script('const get=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type.startsWith("webgl")?null:get.call(this,type,...args)}')
+    return context
 
 
 def release_focus(page):
@@ -26,7 +35,7 @@ def stopped(page, video):
 
 
 def check_hero(browser, base, out):
-    touch=browser.new_context(viewport={'width':390,'height':1400},has_touch=True,is_mobile=True)
+    touch=video_context(browser,viewport={'width':390,'height':1400},has_touch=True,is_mobile=True)
     page=touch.new_page()
     page.goto(base)
     video=playing(page)
@@ -44,7 +53,7 @@ def check_hero(browser, base, out):
     touch.close()
     print('Hero touch: non-interactive tap does not latch hover; scrolling away/back resumes playback; explicit Pause stays paused.')
     for width in (1440, 390):
-        context=browser.new_context(viewport={'width':width,'height':1400})
+        context=video_context(browser,viewport={'width':width,'height':1400})
         context.add_init_script('Object.defineProperty(navigator,"connection",{value:Object.assign(new EventTarget(),{saveData:false,effectiveType:"4g",downlink:10})})')
         page=context.new_page(); requests=[]; errors=[]; violations=[]
         page.on('request',lambda r:requests.append(r.url))
@@ -106,9 +115,9 @@ def check_hero(browser, base, out):
         assert not errors and not violations,(errors,violations)
         context.close()
     print('Hero: all three slides at 1440/390 play and advance visible frames; WebM before MP4; desktop/mobile sources match; inactive videos paused with preload=none.')
-    print('Hero: carousel Pause, off-screen, hidden document and route navigation stop playback; returning resumes. Home never requests Three.js. Console errors: []; CSP violations: [].')
+    print('Hero: carousel Pause, off-screen, hidden document and route navigation stop playback; returning resumes. Video fallback never requests Three.js. Console errors: []; CSP violations: [].')
     for mode in ('reduced','saveData','2g','slow-2g','noJS'):
-        context=browser.new_context(viewport={'width':390,'height':1400},reduced_motion='reduce' if mode=='reduced' else 'no-preference',java_script_enabled=mode!='noJS')
+        context=video_context(browser,viewport={'width':390,'height':1400},reduced_motion='reduce' if mode=='reduced' else 'no-preference',java_script_enabled=mode!='noJS')
         if mode in ('saveData','2g','slow-2g'):
             context.add_init_script('Object.defineProperty(navigator,"connection",{value:Object.assign(new EventTarget(),'+ ('{saveData:true}' if mode=='saveData' else '{effectiveType:"'+mode+'"}') +')})')
         page=context.new_page(); requests=[]
@@ -124,7 +133,7 @@ def check_hero(browser, base, out):
     print('Hero fallbacks: reduced motion, Save-Data, 2g, slow-2g and no JS show posters without video requests.')
     print('Hero changes: 768/769 breakpoint switches sources; Save-Data unloads sources and resumes when disabled; detached source errors are ignored.')
     for failure in ('webm','all'):
-        context=browser.new_context(viewport={'width':1440,'height':1100})
+        context=video_context(browser,viewport={'width':1440,'height':1100})
         page=context.new_page()
         page.route('**/static/video/*_loop*',lambda route:route.abort() if failure=='all' or route.request.url.endswith('.webm') else route.continue_())
         page.goto(base)
@@ -136,3 +145,46 @@ def check_hero(browser, base, out):
             expect(page.locator('.slide.on picture img')).to_be_visible()
         context.close()
     print('Hero errors: failed WebM falls back to MP4; failed video leaves the poster visible.')
+
+
+def check_glb_hero(browser, base, out):
+    context=browser.new_context(viewport={'width':1440,'height':1100})
+    page=context.new_page();errors=[];violations=[];requests=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('console',lambda m:errors.append(m.text) if m.type=='error' else None)
+    page.on('request',lambda r:requests.append(r.url))
+    page.expose_function('glbViolation',lambda value:violations.append(value))
+    page.add_init_script('document.addEventListener("securitypolicyviolation",e=>glbViolation(e.violatedDirective))')
+    page.goto(base);page.evaluate('stopBanner()')
+    canvas=page.locator('.slide.on .gate-canvas')
+    expect(canvas).to_have_attribute('data-model','sliding',timeout=60000)
+    assert not any('_loop.' in url for url in requests)
+    assert any('/models/sliding.glb' in url for url in requests)
+    assert page.locator('.slide:not(.on) canvas').count()==0
+    page.wait_for_function('()=>Number(document.querySelector(".slide.on canvas").dataset.opening)>.1')
+    page.locator('.b-pause').click();page.wait_for_timeout(300)
+    opening=canvas.get_attribute('data-opening');page.wait_for_timeout(300)
+    assert canvas.get_attribute('data-opening')==opening
+    canvas.focus();before=hashlib.sha256(canvas.screenshot()).hexdigest();canvas.press('ArrowRight');page.wait_for_timeout(500)
+    assert hashlib.sha256(canvas.screenshot()).hexdigest()!=before
+    page.locator('footer').scroll_into_view_if_needed()
+    expect(page.locator('#banner canvas')).to_have_count(0)
+    page.evaluate('scrollTo(0,0)')
+    expect(page.locator('.slide.on canvas')).to_have_attribute('data-model','sliding',timeout=60000)
+    page.locator('.b-pause').click();release_focus(page);page.evaluate('stopBanner()')
+    page.wait_for_function('()=>Number(document.querySelector(".slide.on canvas").dataset.opening)>.05')
+    page.evaluate('show(1);stopBanner()')
+    expect(page.locator('.slide.on canvas')).to_have_attribute('data-model','garage',timeout=60000)
+    assert page.locator('#banner canvas').count()==1
+    page.evaluate('location.hash="catalog"')
+    expect(page.locator('#banner canvas')).to_have_count(0)
+    assert not errors and not violations,(errors,violations)
+    context.close()
+    print('Hero GLB: desktop loads only the active model, no video; arrow orbit changes pixels; Pause freezes opening; off-screen disposes the context; return resumes; section switching stays bounded. Console errors: []; CSP violations: [].')
+
+
+if __name__ == '__main__':
+    with sync_playwright() as p:
+        browser=p.chromium.launch(executable_path=os.getenv('CHROME_BIN','/home/ubuntu/.local/bin/google-chrome'),headless=True,args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+        base=os.getenv('FRONTEND_URL','http://127.0.0.1:8094');out=Path('/home/ubuntu/appdata/claude')
+        check_hero(browser,base,out);check_glb_hero(browser,base,out);browser.close()
