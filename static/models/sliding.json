@@ -1,8 +1,8 @@
 {
   "type": "sliding",
-  "seconds": 7.95,
-  "glb_bytes": 8805604,
-  "glb_gzip_bytes": 2383594,
+  "seconds": 7.93,
+  "glb_bytes": 8805816,
+  "glb_gzip_bytes": 2383549,
   "moving_nodes": 1,
   "textures": [
     "powder_normal.jpg",

@@ -214,7 +214,7 @@ def main():
     random.seed(20261203)
     scene = bpy.context.scene
     mats = still.materials()
-    {'sliding': still.sliding, 'garage': still.garage, 'swing': still.swing}[args.type](mats)
+    specification = {'sliding': still.sliding, 'garage': still.garage, 'swing': still.swing}[args.type](mats)
     still.landscape(mats, args.type)
     still.camera(args.type)
     bpy.context.view_layer.update()
@@ -272,10 +272,17 @@ def main():
     parts = []
     for index, group in enumerate(assemblies):
         racks = [obj for obj in group if obj.name.startswith(('Continuous animated rack', 'Animated rack teeth'))]
-        part = join([obj for obj in group if obj not in racks], f'GateGeometry_{index}')
+        leaves = [obj for obj in group if obj.name.startswith(('Sliding leaf', 'Trapezoid profiled',
+                  'Swing leaf', 'Profiled swing', 'Insulated sectional'))]
+        accessories = [obj for obj in group if obj not in racks and obj not in leaves]
+        part = join(leaves, f'GateGeometry_{index}')
         parent = bpy.data.objects.new(f'Moving_{args.type}_{index}', None)
         scene.collection.objects.link(parent)
         part.parent = parent
+        if accessories:
+            details = join(accessories, f'GateAccessories_{index}')
+            details.parent = parent
+            automation.append(details)
         if racks:
             rack = join(racks, 'Automation_Rack')
             rack.parent = parent
@@ -294,7 +301,7 @@ def main():
         project_uv(obj)
     native_materials([static] + parts + automation, args.assets, args.output)
     scene['gateType'] = args.type
-    scene['baseWidth'], scene['baseHeight'] = (3, 2.2) if args.type == 'garage' else (4, 2)
+    scene['baseWidth'], scene['baseHeight'] = [value / 1000 for value in specification['opening_mm']]
     select([static] + parts + automation + [part.parent for part in parts] + [scene.camera])
     gltf = args.work / (args.type + '.gltf')
     bpy.ops.export_scene.gltf(filepath=str(gltf), export_format='GLTF_SEPARATE', use_selection=True,

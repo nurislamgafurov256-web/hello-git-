@@ -11,11 +11,12 @@ OUT = Path('/home/ubuntu/appdata/claude')
 BASE = os.getenv('FRONTEND_URL', 'http://127.0.0.1:8094')
 SOURCE = (ROOT / 'static/gate3d.js').read_text().replace('  update(initial);', '''
   host.__gateTest = { renderer, get model(){return model;}, freeze(p,draw=false){paused=true;manual=null;pose(p);if(draw)render();},
-    inspect(){model.updateMatrixWorld(true);let finite=true,parts=[];
+    inspect(){model.updateMatrixWorld(true);let finite=true,parts=[],leaf=new THREE.Box3();
       model.traverse(o=>{finite&&=o.matrixWorld.elements.every(Number.isFinite);
         if(o.geometry){const a=o.geometry.attributes.position;for(let i=0;i<a.array.length;i++)finite&&=Number.isFinite(a.array[i]);}
         if(o.name.startsWith('Moving_')){const b=new THREE.Box3().setFromObject(o);parts.push({name:o.name,min:b.min.toArray(),max:b.max.toArray()});}
-      });return {finite,parts,scale:model.scale.toArray(),colors:[...new Set(model.children.flatMap(()=>[]))]};}
+        if(o.name.startsWith('GateGeometry_'))leaf.union(new THREE.Box3().setFromObject(o));
+      });return {finite,parts,scale:model.scale.toArray(),leafHeight:leaf.getSize(new THREE.Vector3()).y};}
   };
   update(initial);''')
 
@@ -55,7 +56,7 @@ def main():
                 for enabled in (False, True):
                     controls.set_checked(enabled)
                     drives = page.locator('#configPreview .gate-preview').evaluate('''h=>{
-                      let groups=[];h.__gateTest.model.traverse(o=>{if(o.name.startsWith('Automation_'))groups.push(o.visible);});return groups;
+                      let groups=[];h.__gateTest.model.traverse(o=>{if(o.name.startsWith('Automation_')&&!o.parent?.name.startsWith('Automation_'))groups.push(o.visible);});return groups;
                     }''')
                     assert len(drives) == {'sliding':2,'garage':1,'swing':2}[kind] and all(value == enabled for value in drives), (kind, enabled, drives)
                 assert canvas.evaluate('(c)=>c.parentElement.__gateTest.renderer.getPixelRatio()') <= 1.5
@@ -63,6 +64,8 @@ def main():
                   let samples=[];for(let i=0;i<=40;i++){h.__gateTest.freeze(i/40);samples.push(h.__gateTest.inspect());}h.__gateTest.freeze(0,true);return samples;
                 }''')
                 assert all(s['finite'] and len(s['parts']) == count for s in samples)
+                requested = float(page.locator('#configControls [name=height]').input_value()) / 1000
+                assert abs(samples[0]['leafHeight'] - requested) / requested < .01, (kind, samples[0]['leafHeight'], requested)
                 if kind == 'garage':
                     assert all(part['max'][1] < 2.9 and not(part['max'][1]>2.32 and part['max'][2]>-.4) for s in samples for part in s['parts'])
                     page.locator('#configPreview .gate-preview').evaluate('(h)=>h.__gateTest.freeze(1,true)')
@@ -80,7 +83,10 @@ def main():
             state=page.locator('#configPreview .gate-preview').evaluate('''h=>{
               const d=h.__gateTest;let gate=[],fixed=[];d.model.traverse(o=>{let n=o.parent;while(n&&!n.name.startsWith('Moving_'))n=n.parent;
               for(const m of [].concat(o.material||[]))if(m.name.startsWith('RAL 7016'))(n?gate:fixed).push(m.color.getHexString());});return {scale:d.model.scale.toArray(),gate,fixed};}''')
-            assert state['scale'][0] == 1.25 and state['scale'][1] == 1.25
+            assert state['scale'][0] == 1.25 and abs(state['scale'][1] - 2500 / 1900) < 1e-9
+            height=page.locator('#configPreview .gate-preview').evaluate('h=>{h.__gateTest.freeze(0);return h.__gateTest.inspect().leafHeight;}')
+            assert abs(height - 2.5) / 2.5 < .01, height
+            print(f'Dimensions {width}: closed gate leaf bbox matches input within 1% for all three types, including swing at 2500 mm.')
             assert state['gate'] and len(set(state['gate'])) == 1 and state['gate'][0] != '383e42'
             assert all(color == '383e42' for color in state['fixed'])
             canvas=loaded(page,'swing')

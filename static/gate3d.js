@@ -3,6 +3,7 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { RGBELoader } from './vendor/RGBELoader.js';
 
 const bytes = new Map();
+const BASE_DIMENSIONS = { sliding: [4, 2], garage: [3, 2.2], swing: [4, 1.9] };
 function resource(url) {
   if (!bytes.has(url)) bytes.set(url, fetch(url).then(response => {
     if (!response.ok) throw new Error(`Asset ${response.status}`);
@@ -102,7 +103,9 @@ export function createGate(host, initial) {
   }
   function resizeModel() {
     if (!model) return;
-    const wr = config.width / (config.type === 'garage' ? 3000 : 4000), hr = config.height / (config.type === 'garage' ? 2200 : 2000);
+    const base = BASE_DIMENSIONS[config.type];
+    const wr = config.width / (1000 * (model.userData.baseWidth ?? base[0]));
+    const hr = config.height / (1000 * (model.userData.baseHeight ?? base[1]));
     const depth = config.type === 'garage' ? hr : wr;
     model.scale.set(wr, hr, depth);
     target.set(0, 1.12 * hr, -.15 * depth);

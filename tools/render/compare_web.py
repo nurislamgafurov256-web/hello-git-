@@ -30,7 +30,7 @@ def main():
               const host=document.createElement('div');host.id='comparison';
               Object.assign(host.style,{position:'fixed',left:'0',top:'0',width:'1440px',height:'900px',zIndex:'2147483647'});
               document.body.append(host);
-              window.preview=module.createGate(host,{type:kind,width:kind==='garage'?3000:4000,height:kind==='garage'?2200:2000,color:'#383e42',paused:true});
+              window.preview=module.createGate(host,{type:kind,width:kind==='garage'?3000:4000,height:kind==='garage'?2200:kind==='swing'?1900:2000,color:'#383e42',paused:true});
               host.querySelector('button').style.display='none';
             }''', kind)
             page.wait_for_function('()=>document.querySelector("#comparison canvas")?.dataset.frames', timeout=60000)
