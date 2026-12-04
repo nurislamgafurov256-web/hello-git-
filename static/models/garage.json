@@ -1,0 +1,21 @@
+{
+  "type": "garage",
+  "seconds": 7.34,
+  "glb_bytes": 6356840,
+  "glb_gzip_bytes": 1923381,
+  "moving_nodes": 4,
+  "textures": [
+    "plastered_wall_04_normal.jpg",
+    "plastered_wall_04_color.jpg",
+    "plastered_wall_04_roughness.jpg",
+    "powder_normal.jpg",
+    "powder_roughness.jpg",
+    "wood_table_001_normal.jpg",
+    "wood_table_001_roughness.jpg",
+    "concrete_floor_worn_001_normal.jpg",
+    "concrete_floor_worn_001_color.jpg",
+    "concrete_floor_worn_001_roughness.jpg",
+    "garage_contact.png"
+  ],
+  "blender": "4.2.23 LTS"
+}

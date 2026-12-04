@@ -5,6 +5,7 @@ import re
 import runpy
 import sqlite3
 import time
+import xml.etree.ElementTree as ET
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -495,15 +496,22 @@ def test_owner_design_has_no_inline_scripts_or_external_resources(site):
     assert site[0].get('/privacy').status_code == 200
 
 
-def test_tattech_branding_and_vector_assets(site):
+def test_tat_tech_branding_and_vector_assets(site):
     page = site[0].get('/').text
     privacy = site[0].get('/privacy').text
     script = site[0].get('/static/app.js').text
-    assert '<title>Tattech — ворота и автоматика</title>' in page
-    assert "const BRAND='Tattech'" in script
+    assert '<title>TatTech — ворота и автоматика</title>' in page
+    assert '<meta name="description" content="TatTech — каталог ворот и автоматики.' in page
+    assert '<meta property="og:site_name" content="TatTech">' in page
+    assert '<meta property="og:title" content="TatTech — ворота и автоматика">' in page
+    assert '<meta property="og:description" content="TatTech — каталог ворот и автоматики.' in page
+    assert 'aria-label="TatTech — на главную"' in page and page.count('alt="TatTech"') == 2
+    assert '<title>Политика конфиденциальности — TatTech</title>' in privacy
+    assert "const BRAND='TatTech'" in script
     assert 'info@название.рф' in page
     for content in (page, privacy, script):
         assert 'НАЗВАНИЕ' not in content
+        assert all(match == 'TatTech' for match in re.findall('TatTech', content, re.I))
     for content in (page, privacy):
         assert 'href="/static/favicon.svg"' in content
     for name in ('logo.svg', 'logo-light.svg', 'favicon.svg'):
@@ -511,6 +519,15 @@ def test_tattech_branding_and_vector_assets(site):
         assert response.status_code == 200
         assert '<path' in response.text
         assert '<text' not in response.text and '<image' not in response.text
+        if name != 'favicon.svg':
+            root = ET.fromstring(response.text)
+            assert root.attrib['viewBox'] == '0 0 8008 1470'
+            assert root.find('{http://www.w3.org/2000/svg}title').text == 'TatTech'
+            paths = root.findall('.//{http://www.w3.org/2000/svg}path')
+            assert len(paths) == 7
+            assert paths[3].attrib['d'] == paths[0].attrib['d']
+            assert [path.attrib['fill'] for path in paths[:3]] == ['#060A0D' if name == 'logo.svg' else '#E9EDF1'] * 3
+            assert all(path.attrib['fill'] == '#046ED2' for path in paths[3:])
 
 
 def test_brand_button_colors_have_accessible_contrast(site):
@@ -544,9 +561,45 @@ def test_premium_assets_are_local_and_lazy(site):
     assert "import('/static/gate3d.js')" in script
     assert 'three.module.min.js' not in page and 'gate3d.js' not in page
     assert "from './vendor/three.module.min.js'" in module.text
-    assert "from './vendor/RoomEnvironment.js'" in module.text
+    assert "from './vendor/GLTFLoader.js'" in module.text
+    assert "from './vendor/RGBELoader.js'" in module.text
     room = site[0].get('/static/vendor/RoomEnvironment.js')
     assert room.status_code == 200 and "from './three.module.min.js'" in room.text
     assert 'MIT License' in site[0].get('/static/vendor/three-LICENSE.txt').text
     assert site[0].get('/static/vendor/three.module.min.js').status_code == 200
     assert "script-src 'self'" in site[0].get('/').headers['content-security-policy']
+
+
+@pytest.mark.parametrize('kind', ['sliding', 'garage', 'swing'])
+@pytest.mark.parametrize('suffix,mime', [('loop.mp4', 'video/mp4'), ('loop.webm', 'video/webm'),
+                                       ('loop_720.mp4', 'video/mp4'), ('loop_720.webm', 'video/webm'),
+                                       ('poster.jpg', 'image/jpeg'), ('poster_720.jpg', 'image/jpeg')])
+def test_hero_media_types_ranges_and_cache(site, kind, suffix, mime):
+    client = site[0]
+    url = f'/static/video/blender_{kind}_{suffix}'
+    response = client.get(url, headers={'Accept-Encoding': 'gzip'})
+    assert response.status_code == 200
+    assert response.headers['content-type'] == mime
+    assert 'content-encoding' not in response.headers
+    assert response.headers['accept-ranges'] == 'bytes'
+    assert response.headers['cache-control'] == 'public, max-age=3600, must-revalidate'
+    assert "media-src 'self';" in response.headers['content-security-policy']
+    size = len(response.content)
+    assert int(response.headers['content-length']) == size
+    assert client.head(url).headers['content-length'] == str(size)
+    for value, start, end in [('bytes=0-1023', 0, 1023), ('bytes=-32', size-32, size-1), ('bytes=1024-', 1024, size-1)]:
+        partial = client.get(url, headers={'Range': value, 'Accept-Encoding': 'gzip'})
+        assert partial.status_code == 206
+        assert partial.headers['content-type'] == mime
+        assert partial.headers['content-range'] == f'bytes {start}-{end}/{size}'
+        assert partial.content == response.content[start:end+1]
+        assert 'content-encoding' not in partial.headers
+    assert client.get(url, headers={'If-None-Match': response.headers['etag']}).status_code == 304
+    invalid = client.get(url, headers={'Range': f'bytes={size}-'})
+    assert invalid.status_code == 416 and invalid.headers['content-range'] == f'bytes */{size}'
+    assert client.get(url, headers={'Range': 'bytes=invalid'}).status_code == 400
+
+
+def test_missing_hero_media_is_not_cached(site):
+    response = site[0].get('/static/video/missing.mp4')
+    assert response.status_code == 404 and response.headers['cache-control'] == 'no-cache'
