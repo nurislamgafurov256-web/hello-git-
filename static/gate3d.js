@@ -42,7 +42,7 @@ export function createGate(host, initial) {
   host.append(canvas, button);
   let config, model, mixer, actions = [], duration = 0, version = 0, disposed = false, lost = false, visible = false, loaded = false;
   let frame = 0, hold = 0, elapsed = 0, last = 0, drawn = 0, count = 0, cpuMs = 0, fps = 0, opening = 0, manual = null, paused = false;
-  let hdr, environment, drag, yaw = 0, pitch = 0, targetYaw = 0, targetPitch = 0;
+  let hdr, environment, drag, yaw = 0, pitch = 0, targetYaw = 0, targetPitch = 0, actuators = [];
   const direction = new THREE.Vector3(), target = new THREE.Vector3();
   function canRender() {
     if (disposed || lost || !loaded || document.hidden || !visible) return false;
@@ -65,7 +65,40 @@ export function createGate(host, initial) {
     opening = THREE.MathUtils.clamp(progress, 0, 1);
     for (const action of actions) { action.paused = false; action.enabled = true; action.play(); }
     mixer?.setTime(opening * Math.max(0, duration - .00001));
+    updateActuators();
     button.textContent = opening < .5 ? 'Открыть ворота' : 'Закрыть ворота';
+  }
+  function addActuators() {
+    if (config.type !== 'swing') return;
+    model.updateMatrixWorld(true);
+    const leaves = [];
+    model.traverse(object => { if (object.name.startsWith('Moving_')) leaves.push(object); });
+    const housing = new THREE.MeshStandardMaterial({ color: 0x383e42, metalness: .45, roughness: .42 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xa9afb3, metalness: .85, roughness: .25 });
+    for (const leaf of leaves) {
+      const side = Math.sign(new THREE.Box3().setFromObject(leaf).getCenter(new THREE.Vector3()).x);
+      const mount = new THREE.Object3D();
+      mount.position.copy(leaf.worldToLocal(model.localToWorld(new THREE.Vector3(side * 1.25, .78, .14))));
+      leaf.add(mount);
+      const group = new THREE.Group(); group.name = 'Automation_Actuator'; model.add(group);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(.038, .038, 1, 12), housing);
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, 1, 12), steel);
+      body.castShadow = rod.castShadow = true; group.add(body, rod);
+      actuators.push({ start: new THREE.Vector3(side * 2.17, .78, .28), mount, body, rod });
+    }
+  }
+  function updateActuators() {
+    if (!actuators.length) return;
+    model.updateMatrixWorld(true);
+    for (const {start, mount, body, rod} of actuators) {
+      const end = model.worldToLocal(mount.getWorldPosition(new THREE.Vector3()));
+      const split = start.clone().lerp(end, .55);
+      for (const [mesh, a, b] of [[body, start, split], [rod, split, end]]) {
+        const delta = b.clone().sub(a);
+        mesh.position.copy(a).add(b).multiplyScalar(.5); mesh.scale.y = delta.length();
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), delta.normalize());
+      }
+    }
   }
   function resizeModel() {
     if (!model) return;
@@ -75,6 +108,7 @@ export function createGate(host, initial) {
     target.set(0, 1.12 * hr, -.15 * depth);
     direction.set(config.type === 'garage' ? 2.7 : 3, .5, config.type === 'garage' ? 7.15 : 7.75).multiplyScalar(Math.max(wr, hr));
     model.traverse(object => {
+      if (object.name.startsWith('Automation_')) object.visible = config.automation !== false;
       let parent = object.parent;
       while (parent && !parent.name.startsWith('Moving_')) parent = parent.parent;
       if (!parent) return;
@@ -130,7 +164,7 @@ export function createGate(host, initial) {
     if (canRender()) frame = requestAnimationFrame(tick);
   }
   function clearModel() {
-    loaded = false; host.classList.remove('is-3d');
+    loaded = false; actuators = []; host.classList.remove('is-3d');
     mixer?.stopAllAction(); if (model) { mixer?.uncacheRoot(model); scene.remove(model); release(model); }
     model = null; mixer = null; actions = [];
   }
@@ -169,6 +203,7 @@ export function createGate(host, initial) {
         hdr.flipY = true; hdr.generateMipmaps = false;
         illuminate();
       }
+      pose(0); addActuators();
       loaded = true; resizeModel(); pose(0); resize(); schedule();
     } catch {
       if (disposed || current !== version) return;
