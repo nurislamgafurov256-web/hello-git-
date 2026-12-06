@@ -1,0 +1,20 @@
+{
+  "type": "swing",
+  "seconds": 7.53,
+  "glb_bytes": 7298560,
+  "glb_gzip_bytes": 2068716,
+  "moving_nodes": 2,
+  "textures": [
+    "powder_normal.jpg",
+    "powder_roughness.jpg",
+    "plastered_wall_04_normal.jpg",
+    "plastered_wall_04_color.jpg",
+    "plastered_wall_04_roughness.jpg",
+    "wood_table_001_normal.jpg",
+    "wood_table_001_roughness.jpg",
+    "concrete_floor_worn_001_normal.jpg",
+    "concrete_floor_worn_001_color.jpg",
+    "concrete_floor_worn_001_roughness.jpg"
+  ],
+  "blender": "4.2.23 LTS"
+}
