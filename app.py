@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).parent
-DOORS = ('Гаражные ворота', 'Откатные ворота', 'Распашные ворота', 'Промышленные ворота', 'Рольворота', 'Шлагбаумы', 'Автоматика', 'Пульты и аксессуары', 'Пока не знаю')
+DOORS = ('Гаражные ворота', 'Автоматика', 'Пульты и аксессуары', 'Пока не знаю')
 EXTRA_FIELDS = {
     'form_title': ('Форма', 120), 'city': ('Город', 80),
     'opening_size': ('Размер проёма', 120), 'cart_items': ('Корзина', 2000),

@@ -57,21 +57,20 @@ def main():
         }''')
         assert page.evaluate('() => configEstimate(configuration)') == expected
         assert expected > 0 and page.evaluate('() => median([])') == 0
-        controls.locator('[name=type]').select_option('sliding')
+        expect(controls.locator('[name=type]')).to_have_count(0)
         controls.locator('[name=width]').fill('4200')
         controls.locator('[name=height]').fill('2200')
         controls.locator('[name=color][value="8017"]').check()
-        sliding = page.evaluate('() => configEstimate(configuration)')
+        automated = page.evaluate('() => configEstimate(configuration)')
         controls.locator('[name=automation]').uncheck()
-        assert page.evaluate('() => configEstimate(configuration)') <= sliding
+        assert page.evaluate('() => configEstimate(configuration)') <= automated
         controls.locator('[name=automation]').check()
-        controls.locator('[name=type]').select_option('swing')
         controls.locator('[name=width]').fill('99000')
         controls.locator('[name=width]').press('Tab')
         assert controls.locator('[name=width]').input_value() == '6000'
         controls.locator('[name=height]').fill('1')
         controls.locator('[name=height]').press('Tab')
-        assert controls.locator('[name=height]').input_value() == '1500'
+        assert controls.locator('[name=height]').input_value() == '1800'
         controls.locator('[name=width]').fill('4200')
         controls.locator('[name=height]').fill('2200')
         box = canvas.bounding_box()
@@ -96,14 +95,14 @@ def main():
         page.locator('[data-config-lead]').click()
         expect(bar).to_be_hidden()
         form = page.locator('#layer form')
-        assert form.locator('[name=door]').input_value() == 'Распашные ворота'
+        assert form.locator('[name=door]').input_value() == 'Гаражные ворота'
         assert form.locator('[name=opening_size]').input_value() == '4200×2200'
         product = form.locator('[name=product]').input_value()
         assert len(product) <= 240 and '8017' in product and 'ориентировочно от' in product
         assert form.evaluate('(form) => leadPayload(form).product') == product
-        form.locator('[name=door]').select_option(label='Гаражные ворота')
+        form.locator('[name=door]').select_option(label='Автоматика')
         assert form.evaluate('(form) => !("product" in leadPayload(form))')
-        form.locator('[name=door]').select_option(label='Распашные ворота')
+        form.locator('[name=door]').select_option(label='Гаражные ворота')
         for size in ('4200 × 2200', '4200x2200', '4200 х 2200', '4 200×2 200', '4200*2200'):
             form.locator('[name=opening_size]').fill(size)
             assert form.evaluate('(form) => leadPayload(form).product') == product, size
@@ -153,16 +152,16 @@ def main():
         page.screenshot(path=str(OUT / 'premium_success_390.png'), scale='css')
         page.keyboard.press('Escape')
         expect(bar).to_be_visible()
-        print('Configurator: three types, bounded sizes, swatches, automation, estimate, pointer/keyboard rotation and protected lead passed.')
+        print('Configurator: garage only, bounded sizes, swatches, automation, estimate, pointer/keyboard rotation and protected lead passed.')
         print('Mobile: phone link, callback bar, editing/modal hiding and success state passed.')
         messages = httpx.get('http://127.0.0.1:8091/messages').json()
         message = next(item['text'] for item in reversed(messages) if phone in item['text'])
-        assert 'Форма: Конфигуратор' in message and 'Распашные ворота' in message
+        assert 'Форма: Конфигуратор' in message and 'Гаражные ворота' in message
         assert 'Размер проёма: 4300×2300' in message and 'Товар:' not in message
         print('Quote edits: unchanged/restored specs retain summary; changed type, empty or changed size omit it; edited lead delivered without stale estimate.')
         print('Mock received:\n' + message)
         context.close()
-        for route in ('catalog', 'item-1008', 'cart', 'calc'):
+        for route in ('catalog', 'item-1001', 'cart', 'calc'):
             isolated = browser.new_context()
             other = isolated.new_page(); requests = []
             other.on('request', lambda request: requests.append(request.url) if 'gate3d' in request.url or 'three.module' in request.url or ('/static/video/' in request.url and '_loop' in request.url) else None)

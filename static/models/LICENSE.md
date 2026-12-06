@@ -14,11 +14,11 @@ Normals are derived from CC0 height maps. Environment surfaces are at most 512px
 `garage_contact.png` is a generated 32×128 alpha gradient, not a lighting bake.
 Textures are local; KHR_mesh_quantization requires no external decoder or wasm.
 
-Rebuild from the repository root with Blender 4.2 LTS (repeat for garage/swing):
+Rebuild from the repository root with Blender 4.2 LTS:
 
 ```
 blender --background --factory-startup --python-exit-code 1 --python tools/render/export_web.py -- \
-  --type sliding --assets /path/to/assets --output /path/to/repo/static/models --work /path/to/work
+  --type garage --assets /path/to/assets --output /path/to/repo/static/models --work /path/to/work
 ```
 
 Compare: `.venv/bin/python tools/render/compare_web.py --iteration 4` against an isolated server on 8094.

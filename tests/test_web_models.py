@@ -8,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1] / 'static/models'
 
 
-@pytest.mark.parametrize('kind,count', [('sliding', 1), ('garage', 4), ('swing', 2)])
+@pytest.mark.parametrize('kind,count', [('garage', 4)])
 def test_native_models_and_budget(kind, count):
     data = (ROOT / f'{kind}.glb').read_bytes()
     assert struct.unpack_from('<4sII', data) == (b'glTF', 2, len(data))
@@ -21,7 +21,7 @@ def test_native_models_and_budget(kind, count):
     assert all('/' not in image and '..' not in image for image in images)
     total = len(gzip.compress(data, compresslevel=5, mtime=0))
     total += sum(len(gzip.compress((ROOT / image).read_bytes(), compresslevel=5, mtime=0)) for image in images)
-    assert total <= (2_700_000 if kind == 'sliding' else 3_000_000), total
+    assert total <= 3_000_000, total
     for material in doc['materials']:
         assert material.get('name') != 'BakedStaticSet'
     if kind == 'garage':

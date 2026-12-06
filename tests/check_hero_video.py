@@ -63,16 +63,10 @@ def check_hero(browser, base, out):
         page.add_init_script('document.addEventListener("securitypolicyviolation",e=>reportHeroViolation(e.violatedDirective))')
         page.goto(base)
         video=playing(page)
-        assert all('sliding' in url for url in requests if '_loop' in url)
+        assert all('garage' in url for url in requests if '_loop' in url)
         assert page.locator('.slide:not(.on) video source').count()==0
         assert page.locator('.slide:not(.on) video').evaluate_all('(vs)=>vs.every(v=>v.preload==="none"&&v.paused)')
-        for index,kind in enumerate(('sliding','garage','garage')):
-            if index:
-                previous=video
-                page.locator('.b-tab').nth(index).click()
-                release_focus(page)
-                stopped(page,previous)
-                video=playing(page)
+        for index,kind in enumerate(('garage',)):
             assert video.evaluate('(v)=>v.muted&&v.loop&&v.autoplay&&v.playsInline&&v.getAttribute("aria-hidden")==="true"')
             sources=video.locator('source').evaluate_all('(xs)=>xs.map(x=>[x.type,x.src])')
             assert [s[0] for s in sources]==['video/webm','video/mp4']
@@ -114,7 +108,7 @@ def check_hero(browser, base, out):
         assert not any(any(name in url for name in ('gate3d','three.module','RoomEnvironment')) for url in requests)
         assert not errors and not violations,(errors,violations)
         context.close()
-    print('Hero: all three slides at 1440/390 play and advance visible frames; WebM before MP4; desktop/mobile sources match; inactive videos paused with preload=none.')
+    print('Hero: Garage slide at 1440/390 play and advance visible frames; WebM before MP4; desktop/mobile sources match; inactive videos paused with preload=none.')
     print('Hero: carousel Pause, off-screen, hidden document and route navigation stop playback; returning resumes. Video fallback never requests Three.js. Console errors: []; CSP violations: [].')
     for mode in ('reduced','saveData','2g','slow-2g','noJS'):
         context=video_context(browser,viewport={'width':390,'height':1400},reduced_motion='reduce' if mode=='reduced' else 'no-preference',java_script_enabled=mode!='noJS')
@@ -157,9 +151,9 @@ def check_glb_hero(browser, base, out):
     page.add_init_script('document.addEventListener("securitypolicyviolation",e=>glbViolation(e.violatedDirective))')
     page.goto(base);page.evaluate('stopBanner()')
     canvas=page.locator('.slide.on .gate-canvas')
-    expect(canvas).to_have_attribute('data-model','sliding',timeout=60000)
+    expect(canvas).to_have_attribute('data-model','garage',timeout=60000)
     assert not any('_loop.' in url for url in requests)
-    assert any('/models/sliding.glb' in url for url in requests)
+    assert any('/models/garage.glb' in url for url in requests)
     assert page.locator('.slide:not(.on) canvas').count()==0
     page.wait_for_function('()=>Number(document.querySelector(".slide.on canvas").dataset.opening)>.1')
     page.locator('.b-pause').click();page.wait_for_timeout(300)
@@ -170,17 +164,16 @@ def check_glb_hero(browser, base, out):
     page.locator('footer').scroll_into_view_if_needed()
     expect(page.locator('#banner canvas')).to_have_count(0)
     page.evaluate('scrollTo(0,0)')
-    expect(page.locator('.slide.on canvas')).to_have_attribute('data-model','sliding',timeout=60000)
+    expect(page.locator('.slide.on canvas')).to_have_attribute('data-model','garage',timeout=60000)
     page.locator('.b-pause').click();release_focus(page);page.evaluate('stopBanner()')
     page.wait_for_function('()=>Number(document.querySelector(".slide.on canvas").dataset.opening)>.05')
-    page.evaluate('show(1);stopBanner()')
     expect(page.locator('.slide.on canvas')).to_have_attribute('data-model','garage',timeout=60000)
     assert page.locator('#banner canvas').count()==1
     page.evaluate('location.hash="catalog"')
     expect(page.locator('#banner canvas')).to_have_count(0)
     assert not errors and not violations,(errors,violations)
     context.close()
-    print('Hero GLB: desktop loads only the active model, no video; arrow orbit changes pixels; Pause freezes opening; off-screen disposes the context; return resumes; section switching stays bounded. Console errors: []; CSP violations: [].')
+    print('Hero GLB: desktop loads only the active model, no video; arrow orbit changes pixels; Pause freezes opening; off-screen disposes the context; return resumes; single model stays bounded. Console errors: []; CSP violations: [].')
 
 
 if __name__ == '__main__':

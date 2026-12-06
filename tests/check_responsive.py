@@ -9,8 +9,8 @@ from playwright.sync_api import expect, sync_playwright
 
 SIZES = [(320, 844), (360, 844), (390, 844), (414, 896), (768, 1024),
          (1024, 1366), (844, 390), (1024, 768), (1280, 900), (1440, 1000), (1920, 1080)]
-ROUTES = {'home': 'home', 'catalog': 'catalog', 'category': 'cat-sliding',
-          'product': 'item-1008', 'cart': 'cart', 'calc': 'calc',
+ROUTES = {'home': 'home', 'catalog': 'catalog', 'category': 'cat-garage',
+          'product': 'item-1001', 'cart': 'cart', 'calc': 'calc',
           'compare': 'compare', 'fav': 'fav', 'config': 'config', 'modal': 'home', 'city': 'home', 'menu': 'home'}
 METRICS = """() => {
   const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
@@ -59,14 +59,13 @@ def check_classic_tabs(playwright, base, out):
     results = {}
     for width in widths:
         page.set_viewport_size({'width': width, 'height': 1000})
-        for route in ('catalog', 'cat-sliding'):
+        for route in ('catalog', 'cat-garage'):
             page.goto(base + '/#' + route)
             expect(page.locator('.side a.on')).to_have_attribute('href', '#' + route)
             page.evaluate('document.documentElement.style.overflowY="scroll"')
             metrics = check_category_tabs(page)
             assert metrics['gutter'] > 0, metrics
-            if width <= 960:
-                assert metrics['scrollable'], metrics
+            if metrics['scrollable']:
                 assert page.locator('.side').evaluate('(el)=>{el.scrollLeft=el.scrollWidth;const moved=el.scrollLeft>0;el.scrollLeft=0;return moved}')
             results[f'{route}/{width}'] = metrics
             if route == 'catalog' and width in (790, 390, 1440):
@@ -95,7 +94,7 @@ def main():
         page.on('console', lambda message: errors.append(message.text) if message.type == 'error' else None)
         page.goto(base)
         page.evaluate('document.fonts.ready')
-        page.evaluate('() => { S.cart={1001:1,1008:2,1020:3}; S.fav=[1001,1008,1020]; S.cmp=[1001,1008,1020]; S.q="ворота"; save(); }')
+        page.evaluate('() => { S.cart={1001:1,1002:2,1026:3}; S.fav=[1001,1002,1026]; S.cmp=[1001,1002,1026]; S.q="ворота"; save(); }')
         for width, height in SIZES:
             size = str(width) if (width, height) != (1024, 768) else '1024x768'
             page.set_viewport_size({'width': width, 'height': height})

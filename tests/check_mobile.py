@@ -36,7 +36,7 @@ def main():
             assert not requests
             checkbox = form.locator('[name=consent]').bounding_box()
             assert checkbox['width'] == checkbox['height'] == 22
-            page.goto(base + '/#cat-sliding')
+            page.goto(base + '/#cat-garage')
             expect(bar).to_be_visible()
             assert not bar.evaluate('e=>e.inert')
             assert page.locator('.side a').evaluate_all('es=>es.every(e=>e.scrollWidth<=e.clientWidth+1)')
