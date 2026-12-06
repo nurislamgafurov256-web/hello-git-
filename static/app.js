@@ -7,12 +7,7 @@ const cityOptions=()=>`<optgroup label="Татарстан">${TAT.map(c=>`<optio
 const COL={8017:['коричневые','#5A4234','#3E2D24','RAL 8017 (шоколадно-коричневый)'],7016:['антрацит','#3B4146','#272C30','RAL 7016 (антрацит)'],9003:['белые','#EEF0F0','#C2C7CB','RAL 9003 (сигнальный белый)'],5005:['синие','#24467E','#183059','RAL 5005 (сигнальный синий)'],wood:['под дерево','#9A6A3E','#6E4A2A','Под дерево (золотой дуб)']};
 const CATS=[
  {id:'garage',name:'Гаражные ворота',sub:'Секционные, с автоматикой'},
- {id:'sliding',name:'Откатные ворота',sub:'Для въезда на участок'},
- {id:'swing',name:'Распашные ворота',sub:'Для дома и дачи'},
- {id:'industrial',name:'Промышленные ворота',sub:'Склады, цеха, автосервисы'},
- {id:'roller',name:'Рольворота',sub:'Компактный короб над проёмом'},
- {id:'barrier',name:'Шлагбаумы',sub:'Дворы, парковки, предприятия'},
- {id:'auto',name:'Автоматика',sub:'Приводы для любых ворот'},
+ {id:'auto',name:'Автоматика',sub:'Приводы для гаражных ворот'},
  {id:'parts',name:'Пульты и аксессуары',sub:'Пульты, фотоэлементы, GSM'}
 ];
 // [категория, название, ширина, высота, цвет, цена, старая цена, метки, автоматика в комплекте]
@@ -24,43 +19,25 @@ const RAW=[
 ['garage','Гаражные ворота с автоматикой',2500,2000,7016,69900,0,'hit',1],
 ['garage','Гаражные ворота с автоматикой',3000,2500,'wood',89400,0,'day',1],
 ['garage','Гаражные ворота с калиткой',3500,2500,8017,94800,0,'',0],
-['sliding','Откатные ворота',4000,2000,8017,72000,0,'hit',0],
-['sliding','Откатные ворота с автоматикой',4000,2000,7016,99500,109000,'sale',1],
-['sliding','Откатные ворота с автоматикой',5000,2000,8017,118000,0,'day',1],
-['sliding','Откатные ворота',6000,2200,7016,129000,0,'',0],
-['swing','Распашные ворота',3500,2000,8017,38500,0,'',0],
-['swing','Распашные ворота',4000,2000,7016,42900,0,'hit',0],
-['swing','Распашные ворота с автоматикой',4000,2000,8017,79800,0,'',1],
-['industrial','Промышленные секционные ворота',3500,3500,9003,159800,0,'day',0],
-['industrial','Промышленные секционные ворота',4000,4000,7016,189500,0,'',0],
-['industrial','Промышленные ворота с окнами',5000,4500,5005,248000,265000,'sale',0],
-['roller','Рольворота',2500,2200,9003,32400,0,'',0],
-['roller','Рольворота с электроприводом',3000,2500,8017,46800,0,'hit',1],
-['barrier','Шлагбаум автоматический, стрела 4 м',0,0,0,58900,0,'',1],
-['barrier','Шлагбаум автоматический, стрела 6 м',0,0,0,74500,0,'',1],
-['auto','Привод для откатных ворот до 800 кг',0,0,0,27900,0,'hit',1],
-['auto','Привод для откатных ворот до 1500 кг',0,0,0,38500,0,'',1],
 ['auto','Привод для гаражных ворот до 12 м²',0,0,0,19900,22500,'sale',1],
-['auto','Комплект приводов для распашных ворот',0,0,0,36900,0,'',1],
 ['parts','Пульт 4-канальный',0,0,0,1490,0,'',0],
 ['parts','Фотоэлементы безопасности',0,0,0,3200,0,'',0],
 ['parts','Сигнальная лампа',0,0,0,1850,0,'',0],
 ['parts','GSM-модуль управления с телефона',0,0,0,6900,0,'hit',0]
 ];
-const PANEL={garage:'Сэндвич-панель 40 мм, утеплитель ППУ',industrial:'Сэндвич-панель 40 мм, утеплитель ППУ',sliding:'Каркас из профтрубы, заполнение профлистом',swing:'Каркас из профтрубы, заполнение профлистом',roller:'Алюминиевый профиль с утеплителем'};
+const PANEL={garage:'Сэндвич-панель 40 мм, утеплитель ППУ'};
 const PRODUCTS=RAW.map((r,i)=>{
   const [cat,label,w,h,col,price,old,flag,auto]=r;
   const c=COL[col];
   const name=w?`${label} ${BRAND} ${w}×${h} мм ${c[0]}`:`${label} ${BRAND}`;
   let kind=cat;
-  if(cat==='auto')kind=/откатн/.test(label)?'d-slide':/гараж/.test(label)?'d-garage':'d-swing';
+  if(cat==='auto')kind='d-garage';
   if(cat==='parts')kind=/Пульт/.test(label)?'p-remote':/Фото/.test(label)?'p-photo':/лампа/.test(label)?'p-lamp':'p-gsm';
   const specs=[['Категория',CATS.find(x=>x.id===cat).name]];
   if(w){specs.push(['Размер проёма (Ш×В)',`${w}×${h} мм`],['Площадь',`${(w*h/1e6).toFixed(2)} м²`],['Цвет',c[3]]);if(PANEL[cat])specs.push(['Полотно',PANEL[cat]]);specs.push(['Автоматика',auto?'В комплекте: привод и 2 пульта':'Можно добавить']);}
-  else if(cat==='barrier')specs.push(['Длина стрелы',/6 м/.test(label)?'6 м':'4 м'],['Комплект','Тумба с приводом, стрела, 2 пульта']);
-  else if(cat==='auto')specs.push(['Комплект','Привод, 2 пульта'+(/откатн/.test(label)?', зубчатая рейка 4 м':'')]);
+  else if(cat==='auto')specs.push(['Комплект','Привод, 2 пульта']);
   specs.push(['Гарантия','По договору']);
-  return {id:1001+i,cat,label,name,w,h,col,c,price,old,flag,auto,kind,specs};
+  return {id:[1001,1002,1003,1004,1005,1006,1007,1024,1026,1027,1028,1029][i],cat,label,name,w,h,col,c,price,old,flag,auto,kind,specs};
 });
 const byId=id=>PRODUCTS.find(p=>p.id===+id);
 const rub=n=>(Math.round(n)).toLocaleString('ru-RU')+' ₽';
@@ -81,14 +58,7 @@ function img(p,big){
   const dims=(x1,x2,y1,y2)=>p.w?dimH(x1,x2,y2+10,p.w)+dimV(y1,y2,x1-8,p.h):'';
   switch(p.kind){
   case 'garage':{const x=34,y=22,w=96,h=78;return `<svg viewBox="0 0 160 130">${chip()}<path d="M${x-4} ${y-4}h${w+8}v${h+4}M${x-4} ${y-4}v${h+4}" fill="none" ${st}/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${st}/>${[1,2,3].map(i=>`<path d="M${x} ${y+i*h/4}h${w}" ${st}/>`).join('')}${hl(x,y+h/8,w,4,h/4)}${p.label.includes('калитк')?`<rect x="${x+58}" y="${y+18}" width="24" height="${h-18}" fill="none" ${st}/>`:''}<rect x="${x+w/2-6}" y="${y+h-7}" width="12" height="2" fill="currentColor"/>${p.auto?`<rect x="${x+w/2-10}" y="${y-12}" width="20" height="6" fill="none" ${st}/>`:''}${ground(y+h)}${dims(x,x+w,y,y+h)}</svg>`;}
-  case 'sliding':{const x=34,y=36,w=104,h=54;return `<svg viewBox="0 0 160 130">${chip()}<rect x="${x-10}" y="${y-8}" width="7" height="${h+8}" fill="none" ${st}/><rect x="${x+w+3}" y="${y-8}" width="7" height="${h+8}" fill="none" ${st}/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${st}/>${hl(x,y+6,w,8,6,.45)}<path d="M${x-30} ${y+h}L${x} ${y+h-16}" ${st} opacity=".6"/><path d="M${x-30} ${y+h}H${x}" ${st} opacity=".6"/><g fill="none" ${st}><rect x="${x+8}" y="${y+h+1}" width="10" height="5"/><rect x="${x+30}" y="${y+h+1}" width="10" height="5"/></g>${p.auto?`<rect x="${x+w-14}" y="${y+h-2}" width="12" height="8" fill="none" ${st}/>`:''}${ground(y+h+6)}${p.w?dimH(x,x+w,y+h+16,p.w)+dimV(y,y+h,x-16,p.h):''}</svg>`;}
-  case 'swing':{const x=32,y=34,w=104,h=60;return `<svg viewBox="0 0 160 130">${chip()}<rect x="${x-8}" y="${y-8}" width="7" height="${h+8}" fill="none" ${st}/><rect x="${x+w+1}" y="${y-8}" width="7" height="${h+8}" fill="none" ${st}/><rect x="${x}" y="${y}" width="${w/2-1}" height="${h}" fill="${fill}" ${st}/><rect x="${x+w/2+1}" y="${y}" width="${w/2-1}" height="${h}" fill="${fill}" ${st}/><path d="${Array.from({length:9},(_,i)=>`M${x+5+i*11} ${y}v${h}`).join('')}" stroke="${dk}" stroke-width=".6" opacity=".45"/>${p.auto?`<path d="M${x+3} ${y+h-14}l20 -4M${x+w-3} ${y+h-14}l-20 -4" ${st}/>`:''}${ground(y+h)}${dims(x,x+w,y,y+h)}</svg>`;}
-  case 'industrial':{const x=30,y=24,w=104,h=80;return `<svg viewBox="0 0 160 130">${chip()}<path d="M${x-4} ${y-4}h${w+8}v${h+4}M${x-4} ${y-4}v${h+4}" fill="none" ${st}/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${st}/>${[1,2,3,4].map(i=>`<path d="M${x} ${y+i*h/5}h${w}" ${st}/>`).join('')}${hl(x,y+h/10,w,5,h/5)}${p.label.includes('окн')?[0,1,2,3].map(i=>`<rect x="${x+8+i*24}" y="${y+5}" width="18" height="8" fill="#BFD0DC" ${st}/>`).join(''):''}${ground(y+h)}${dims(x,x+w,y,y+h)}</svg>`;}
-  case 'roller':{const x=36,y=26,w=92,h=72;return `<svg viewBox="0 0 160 130">${chip()}<rect x="${x-3}" y="${y-12}" width="${w+6}" height="12" fill="none" ${st}/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${st}/>${hl(x,y+4,w,17,4,.55)}<path d="M${x-3} ${y}v${h}M${x+w+3} ${y}v${h}" ${st}/>${ground(y+h)}${dims(x,x+w,y-12,y+h)}</svg>`;}
-  case 'barrier':{const long=p.label.includes('6 м'),L=long?118:96;return `<svg viewBox="0 0 160 130"><rect x="14" y="52" width="16" height="44" fill="none" ${st}/><rect x="30" y="56" width="${L}" height="6" fill="#fff" ${st}/>${Array.from({length:long?6:5},(_,i)=>`<rect x="${38+i*18}" y="56" width="9" height="6" fill="#C62828"/>`).join('')}${ground(96)}${dimH(30,30+L,108,long?'6000':'4000')}</svg>`;}
-  case 'd-slide':return `<svg viewBox="0 0 160 130"><rect x="46" y="28" width="68" height="60" rx="4" fill="none" ${st}/><path d="M46 44h68" ${st}/><circle cx="80" cy="70" r="9" fill="none" ${st}/><path d="M24 96h112" ${st}/><path d="${Array.from({length:28},(_,i)=>`M${24+i*4} 96v4`).join('')}" stroke="currentColor" stroke-width=".6"/>${T(80,116,'зубчатая рейка')}</svg>`;
   case 'd-garage':return `<svg viewBox="0 0 160 130"><path d="M14 44h96" ${st}/><path d="M14 48h96" ${st} opacity=".5"/><rect x="104" y="34" width="42" height="26" rx="3" fill="none" ${st}/><path d="M60 48v28" ${st}/><rect x="22" y="76" width="70" height="30" fill="none" ${st}/><path d="M22 86h70M22 96h70" stroke="currentColor" stroke-width=".5"/>${T(57,120,'шина + привод')}</svg>`;
-  case 'd-swing':return `<svg viewBox="0 0 160 130"><g transform="rotate(-10 80 50)"><rect x="24" y="40" width="84" height="16" rx="8" fill="none" ${st}/><path d="M108 48h28" ${st}/><circle cx="136" cy="48" r="3" fill="none" ${st}/></g><g transform="rotate(-10 80 90)"><rect x="24" y="80" width="84" height="16" rx="8" fill="none" ${st}/><path d="M108 88h28" ${st}/><circle cx="136" cy="88" r="3" fill="none" ${st}/></g>${T(80,122,'2 линейных привода')}</svg>`;
   case 'p-remote':return `<svg viewBox="0 0 160 130"><rect x="60" y="16" width="40" height="96" rx="16" fill="none" ${st}/><circle cx="72" cy="48" r="6" fill="none" ${st}/><circle cx="88" cy="48" r="6" fill="none" ${st}/><circle cx="72" cy="66" r="6" fill="none" ${st}/><circle cx="88" cy="66" r="6" fill="none" ${st}/><circle cx="80" cy="28" r="1.8" fill="currentColor"/></svg>`;
   case 'p-photo':return `<svg viewBox="0 0 160 130"><rect x="20" y="36" width="24" height="52" rx="3" fill="none" ${st}/><rect x="116" y="36" width="24" height="52" rx="3" fill="none" ${st}/><circle cx="32" cy="52" r="6" fill="none" ${st}/><circle cx="128" cy="52" r="6" fill="none" ${st}/><path d="M40 52h80" stroke="#C62828" stroke-width=".8" stroke-dasharray="4 3"/>${T(80,112,'ИК-луч')}</svg>`;
   case 'p-lamp':return `<svg viewBox="0 0 160 130"><rect x="54" y="88" width="52" height="16" rx="2" fill="none" ${st}/><path d="M60 88V60a20 20 0 0140 0v28z" fill="none" ${st}/><path d="M60 72h40" stroke="currentColor" stroke-width=".5"/></svg>`;
@@ -196,7 +166,7 @@ function cleanGates() {
   for (const [host, view] of gateViews) if (!host.isConnected) { view.dispose(); gateViews.delete(host); }
 }
 function gateSettings(p) {
-  return { type: p.cat === 'industrial' ? 'garage' : p.cat, width: p.w, height: p.h, color: p.c[1], automation: !!p.auto };
+  return { type: 'garage', width: p.w, height: p.h, color: p.c[1], automation: !!p.auto };
 }
 function gateMarkup(p) {
   return `<div class="gate-preview" role="group" aria-label="Предпросмотр ворот"><div class="gate-fallback">${img(p, true)}</div><span class="gate-loading" aria-hidden="true">Готовим 3D-модель</span></div>`;
@@ -209,11 +179,7 @@ motionMedia.addEventListener('change', () => {
 
 /* ---------- страницы ---------- */
 const V={};
-const CONFIG_TYPES = {
-  garage: { label: 'Гаражные секционные', category: 'Гаражные ворота', width: [2000, 6000], height: [1800, 3500] },
-  sliding: { label: 'Откатные', category: 'Откатные ворота', width: [2500, 6500], height: [1500, 2500] },
-  swing: { label: 'Распашные', category: 'Распашные ворота', width: [2500, 6000], height: [1500, 2500] },
-};
+const CONFIG_GARAGE = { label: 'Гаражные секционные', category: 'Гаражные ворота', width: [2000, 6000], height: [1800, 3500] };
 const configuration = { type: 'garage', width: 3000, height: 2200, color: '7016', automation: true };
 function normalizedOpeningSize(value) {
   const dimensions = value.replace(/\s/g, '').replace(/,/g, '.').match(/^(\d+(?:\.\d+)?)[xх×*](\d+(?:\.\d+)?)$/i);
@@ -232,15 +198,14 @@ function configProduct() {
   return { ...sample, w: configuration.width, h: configuration.height, c: COL[configuration.color], col: configuration.color, auto: configuration.automation };
 }
 function configSummary() {
-  return `${CONFIG_TYPES[configuration.type].label}, ${configuration.width}×${configuration.height} мм, ${COL[configuration.color][3]}, автоматика: ${configuration.automation ? 'да' : 'нет'}, ориентировочно от ${rub(configEstimate(configuration))}`;
+  return `${CONFIG_GARAGE.label}, ${configuration.width}×${configuration.height} мм, ${COL[configuration.color][3]}, автоматика: ${configuration.automation ? 'да' : 'нет'}, ориентировочно от ${rub(configEstimate(configuration))}`;
 }
-V.config = () => crumbs('Конфигуратор') + head('Ваши ворота. В каждой детали.', 'Выберите конструкцию, размер и цвет. Посмотрите, как ворота будут открываться, и получите ориентир по стоимости.') + `
+V.config = () => crumbs('Конфигуратор') + head('Ваши ворота. В каждой детали.', 'Выберите размер и цвет гаражных ворот. Посмотрите, как ворота будут открываться, и получите ориентир по стоимости.') + `
 <section class="wrap configurator">
   <div class="config-visual"><div id="configPreview">${gateMarkup(configProduct())}</div><p class="preview-hint">Перетаскивайте модель или используйте стрелки · при недоступности 3D показан чертёж</p><p id="configDescription">${esc(configSummary())}</p></div>
   <div class="config-panel">
     <form id="configControls" class="form" aria-label="Настройка ворот">
-      <label>Конструкция<select name="type">${Object.entries(CONFIG_TYPES).map(([id, type]) => `<option value="${id}" ${configuration.type === id ? 'selected' : ''}>${type.label}</option>`).join('')}</select></label>
-      <div class="config-dimensions">${['width', 'height'].map(key => `<label>${key === 'width' ? 'Ширина' : 'Высота'}, мм<input type="number" name="${key}" min="${CONFIG_TYPES[configuration.type][key][0]}" max="${CONFIG_TYPES[configuration.type][key][1]}" step="100" value="${configuration[key]}" required><small data-bound="${key}">${CONFIG_TYPES[configuration.type][key].join('–')} мм</small></label>`).join('')}</div>
+      <div class="config-dimensions">${['width', 'height'].map(key => `<label>${key === 'width' ? 'Ширина' : 'Высота'}, мм<input type="number" name="${key}" min="${CONFIG_GARAGE[key][0]}" max="${CONFIG_GARAGE[key][1]}" step="100" value="${configuration[key]}" required><small data-bound="${key}">${CONFIG_GARAGE[key].join('–')} мм</small></label>`).join('')}</div>
       <fieldset class="config-colors"><legend>Цвет покрытия</legend>${Object.entries(COL).map(([id, color]) => `<label class="swatch"><input type="radio" name="color" value="${id}" ${configuration.color === id ? 'checked' : ''}><span style="--swatch:${color[1]}" aria-hidden="true"></span><b>${id === 'wood' ? 'Дуб' : 'RAL ' + id}</b></label>`).join('')}</fieldset>
       <label class="chk"><input type="checkbox" name="automation" ${configuration.automation ? 'checked' : ''}> Автоматика</label>
     </form>
@@ -259,15 +224,13 @@ function refreshConfig() {
 document.addEventListener('input', event => {
   const form = event.target.closest('#configControls');
   if (!form) return;
-  configuration.type = form.elements.type.value;
   configuration.color = form.elements.color.value;
   configuration.automation = form.elements.automation.checked;
   for (const key of ['width', 'height']) {
-    const input = form.elements[key], bounds = CONFIG_TYPES[configuration.type][key];
+    const input = form.elements[key], bounds = CONFIG_GARAGE[key];
     input.min = bounds[0]; input.max = bounds[1];
     configuration[key] = Math.min(bounds[1], Math.max(bounds[0], Number(input.value) || configuration[key]));
     form.querySelector(`[data-bound="${key}"]`).textContent = bounds.join('–') + ' мм';
-    if (event.target.name === 'type') input.value = configuration[key];
   }
   refreshConfig();
 });
@@ -280,7 +243,7 @@ V.home=()=>{
   return `
 <section class="catalog-stats wrap" aria-label="Каталог в цифрах"><div><strong data-count="${CATS.length}">${CATS.length}</strong><span>категорий для вашего проекта</span></div><div><strong data-count="${PRODUCTS.length}">${PRODUCTS.length}</strong><span>моделей в каталоге</span></div><div><strong data-count="${Object.keys(COL).length}">${Object.keys(COL).length}</strong><span>вариантов покрытия</span></div></section>
 <section class="band"><div class="wrap">
-  <div class="sec-head"><div><div class="eyebrow">Каталог</div><h2 style="margin-top:6px">Ворота и автоматика</h2></div><a class="link" href="#catalog">Весь каталог →</a></div>
+  <div class="sec-head"><div><div class="eyebrow">Каталог</div><h2 style="margin-top:6px">Гаражные ворота и автоматика</h2></div><a class="link" href="#catalog">Весь каталог →</a></div>
   <div class="tiles">${CATS.map(c=>`<a class="tile" href="#cat-${c.id}"><div class="pic">${catImg(c.id)}</div><div><b>${c.name}</b><small>${c.sub} · ${PRODUCTS.filter(p=>p.cat===c.id).length} товаров</small></div></a>`).join('')}</div>
 </div></section>
 
@@ -290,8 +253,8 @@ V.home=()=>{
 </div></section>
 
 <section class="band dark-band"><div class="wrap split">
-  <div><div class="eyebrow" style="color:var(--accent)">О компании</div><h2 style="margin-top:6px">${BRAND}: ворота и автоматика</h2>
-   <p class="muted" style="margin-top:14px;max-width:56ch">Продаём, устанавливаем и обслуживаем гаражные, откатные, распашные и промышленные ворота. Работаем с частными клиентами и строительными компаниями в Татарстане, Москве и крупных городах России.</p>
+  <div><div class="eyebrow" style="color:var(--accent)">О компании</div><h2 style="margin-top:6px">${BRAND}: гаражные ворота и автоматика</h2>
+   <p class="muted" style="margin-top:14px;max-width:56ch">Продаём, устанавливаем и обслуживаем гаражные ворота. Работаем с частными клиентами и строительными компаниями в Татарстане, Москве и крупных городах России.</p>
    <div class="cta-row"><a class="btn btn-main" href="#about">Подробнее о компании</a><a class="btn btn-ghost" href="#production">Производство</a></div></div>
   <div class="cards3" style="grid-template-columns:1fr 1fr">
    <div class="box" style="background:transparent;border-color:rgba(255,255,255,.16)"><b style="font-family:var(--f-display);font-size:17px">Под ключ</b><p style="color:inherit;opacity:.7">Замер, ворота, автоматика и монтаж в одном договоре</p></div>
@@ -408,7 +371,7 @@ V.sales=()=>crumbs(['Клиентам','delivery'],'Акции')+head('Акци�
 V.about=()=>crumbs(['Компания','about'],'О компании')+`
 <section class="dark-band"><div class="wrap split" style="padding-block:48px">
   <div><div class="eyebrow" style="color:var(--accent)">О компании</div><h1 style="margin-top:10px">${BRAND}</h1>
-   <p class="lead-txt">Ворота и автоматика для частных домов, гаражей и предприятий.</p></div>
+   <p class="lead-txt">Гаражные ворота и автоматика для частных домов, гаражей и предприятий.</p></div>
   <div class="video-box"><div><div class="play" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 28 28"><path d="M9 6l14 8-14 8z" fill="#fff"/></svg></div><p style="opacity:.75;font-size:14px">Место для видео о компании</p></div></div>
 </div></section>
 <div class="hazard" aria-hidden="true"></div>
@@ -437,10 +400,10 @@ V.production=()=>crumbs(['Компания','about'],'Производство')
 
 V.partners=()=>crumbs('Сотрудничество')+`
 <section class="dark-band"><div class="wrap split" style="padding-block:48px">
-  <div><div class="eyebrow" style="color:var(--accent)">Сотрудничество</div><h1 style="margin-top:10px">Ворота и автоматика <span style="color:var(--accent)">для строительных компаний</span></h1>
+  <div><div class="eyebrow" style="color:var(--accent)">Сотрудничество</div><h1 style="margin-top:10px">Гаражные ворота и автоматика <span style="color:var(--accent)">для строительных компаний</span></h1>
    <p class="lead-txt">Работаем с застройщиками, генподрядчиками и управляющими компаниями. Считаем по проекту, держим цену на весь объём и ставим ворота по графику стройки.</p>
    <div class="cta-row"><a class="btn btn-main" href="#b2b">Получить коммерческое предложение</a></div></div>
-  <ul class="who"><li><b>Застройщики</b><span>коттеджные посёлки и таунхаусы</span></li><li><b>Генподрядчики</b><span>жилые комплексы, паркинги</span></li><li><b>Промышленные объекты</b><span>склады, цеха, автосервисы</span></li><li><b>Управляющие компании</b><span>шлагбаумы и ворота во дворах</span></li></ul>
+  <ul class="who"><li><b>Застройщики</b><span>гаражи в коттеджных посёлках и таунхаусах</span></li><li><b>Подрядчики</b><span>гаражные ворота для частных домов</span></li></ul>
 </div></section>
 <div class="hazard" aria-hidden="true"></div>
 <section class="band"><div class="wrap">
@@ -453,7 +416,7 @@ V.partners=()=>crumbs('Сотрудничество')+`
    <div class="pro"><h3>Документы</h3><p>Договор, счета и закрывающие документы для юрлиц и ИП.</p></div>
    <div class="pro"><h3>Единый стиль</h3><p>Одинаковые ворота и цвет на весь посёлок или комплекс.</p></div>
    <div class="pro"><h3>Гарантия и сервис</h3><p>Обслуживание ворот после сдачи объекта жильцам или УК.</p></div>
-   <div class="pro"><h3>Въездные группы</h3><p>Шлагбаумы и ворота с управлением по пульту, звонку или номеру авто.</p></div>
+   <div class="pro"><h3>Гаражная автоматика</h3><p>Управление гаражными воротами с пульта или телефона.</p></div>
   </div>
 </div></section>
 <section class="band" style="padding-top:0"><div class="wrap">
@@ -466,7 +429,7 @@ V.partners=()=>crumbs('Сотрудничество')+`
    <label>Компания<input id="bc" name="company" required placeholder="Название организации"></label>
    <label>Контактное лицо<input id="bn" name="name" required placeholder="Имя и должность"></label>
    <label>Телефон<input id="bp" name="phone" type="tel" required placeholder="+7 ___ ___-__-__"></label>
-   <label>Тип объекта<select id="bt" name="object_type"><option>Коттеджный посёлок</option><option>Жилой комплекс / паркинг</option><option>Склад или производство</option><option>Двор / территория УК</option><option>Другое</option></select></label>
+   <label>Тип объекта<select id="bt" name="object_type"><option>Коттеджный посёлок</option><option>Частный гараж</option><option>Гаражный кооператив</option><option>Другое</option></select></label>
    <label>Примерное количество ворот<input id="bq" name="quantity" type="number" min="1" placeholder="Например, 20"></label>
    <label>Смета или проект<input id="bf" name="project_file" type="file"></label><p class="fine">Передаётся только имя файла. Сам проект можно отправить менеджеру после звонка.</p>
    <button class="btn btn-main" type="submit">Отправить заявку</button>
@@ -494,7 +457,7 @@ V.guarantee=()=>crumbs(['Клиентам','delivery'],'Гарантия')+head(
 
 const FAQ=[
 ['Сколько стоят автоматические ворота с установкой?','Зависит от типа, размера и привода. Ориентир дают цены в каталоге и калькулятор, точную цену назовёт замерщик.'],
-['Какие ворота выбрать для частного дома?','Для въезда на участок чаще ставят откатные: им не нужно место для распашки и они не боятся снега. Для гаража подойдут секционные, они утеплены и поднимаются под потолок.'],
+['Какие ворота выбрать для частного дома?','Для гаража подойдут утеплённые секционные ворота: полотно поднимается под потолок, сохраняя место перед гаражом.'],
 ['Что будет, если отключат электричество?','Привод можно разблокировать ключом и открыть ворота вручную.'],
 ['Можно ли управлять воротами с телефона?','Да. Устанавливаем GSM-модуль: ворота открываются звонком или через приложение.'],
 ['Работаете ли вы с юрлицами?','Да, работаем по безналичному расчёту и предоставляем закрывающие документы. Для строительных компаний есть отдельные условия, они описаны в разделе «Сотрудничество».']
@@ -536,6 +499,7 @@ function focusHeading(heading = routeHeading(), preventScroll = false){
 function route({navigate = false, refresh = false} = {}){
   let h='home';
   try{h=decodeURIComponent(location.hash.slice(1))||'home';}catch(e){}
+  if ((h.startsWith('cat-') && !CATS.some(c=>c.id===h.slice(4))) || (h.startsWith('item-') && !byId(h.slice(5)))) { h='catalog'; history.replaceState(null,'','#catalog'); }
   let html,key=h,cat=null;
   if(h==='home'||h==='top')html=V.home(),key='home';
   else if(h==='catalog')html=V.catalog();
@@ -646,7 +610,7 @@ document.addEventListener('click',e=>{
     modal(calcForm('configLead'),'wide');
     const form=layer.querySelector('form');
     form.setAttribute('aria-label','Конфигуратор');
-    form.elements.door.value=CONFIG_TYPES[configuration.type].category;
+    form.elements.door.value=CONFIG_GARAGE.category;
     form.elements.opening_size.value=`${configuration.width}×${configuration.height}`;
     form.dataset.configDoor=form.elements.door.value;
     form.dataset.configOpening=normalizedOpeningSize(form.elements.opening_size.value) ?? form.elements.opening_size.value.trim();
@@ -953,7 +917,7 @@ function startBanner(){
   const paused=motionMedia.matches||userPaused||pointerInBanner||banner.contains(document.activeElement)||!!layer.firstElementChild||document.hidden||!bannerVisible;
   banner.classList.toggle('paused',paused);
   updateHeroVideo();
-  if(!paused&&!banner.hidden)timer=setTimeout(()=>show(cur+1),7000);
+  if(slides.length>1&&!paused&&!banner.hidden)timer=setTimeout(()=>show(cur+1),7000);
 }
 function stopBanner(){clearTimeout(timer);}
 pauseButton.addEventListener('click',()=>{
@@ -963,8 +927,6 @@ pauseButton.addEventListener('click',()=>{
   startBanner();
 });
 tabsB.forEach(t=>t.addEventListener('click',()=>show(+t.dataset.i)));
-document.getElementById('bPrev').addEventListener('click',()=>show(cur-1));
-document.getElementById('bNext').addEventListener('click',()=>show(cur+1));
 banner.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){pointerInBanner=true;startBanner();}});
 banner.addEventListener('pointerleave',event=>{if(event.pointerType==='mouse'){pointerInBanner=false;startBanner();}});
 banner.addEventListener('focusin',startBanner);

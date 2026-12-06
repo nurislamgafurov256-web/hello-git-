@@ -9,6 +9,31 @@ BASE = os.getenv('FRONTEND_URL', 'http://127.0.0.1:8094')
 PHONE = '+7999' + str(int(time.time()) % 10000000).zfill(7)
 
 
+def check_garage_only(page):
+    inventory = page.evaluate('PRODUCTS.map(p=>[p.id,p.cat])')
+    assert inventory == [[i, 'garage'] for i in range(1001, 1008)] + [[1024, 'auto']] + [[i, 'parts'] for i in range(1026, 1030)]
+    assert page.locator('#banner .slide').count() == 1
+    assert page.locator('#banner [data-video=garage]').count() == 1
+    for category in ('sliding', 'swing', 'industrial', 'roller', 'barrier', 'unknown'):
+        page.goto(BASE + '/#cat-' + category)
+        expect(page).to_have_url(BASE + '/#catalog')
+        expect(page.locator('.pcard')).to_have_count(12)
+    for product_id in [*range(1008, 1024), 1025, 9999]:
+        page.goto(BASE + f'/#item-{product_id}')
+        expect(page).to_have_url(BASE + '/#catalog')
+        expect(page.locator('.pcard')).to_have_count(12)
+    page.evaluate('''localStorage.setItem('vorota-shop',JSON.stringify({cart:{1001:2,1008:3,1024:1},fav:[1001,1008],cmp:[1024,1025]}))''')
+    page.reload()
+    assert page.evaluate('({cart:S.cart,fav:S.fav,cmp:S.cmp})') == {'cart': {'1001': 2, '1024': 1}, 'fav': [1001], 'cmp': [1024]}
+    page.evaluate('S.q="несуществующий товар";location.hash="search"')
+    expect(page.locator('.pcard')).to_have_count(0)
+    expect(page.locator('.empty')).to_contain_text('Ничего не нашлось')
+    page.evaluate('localStorage.removeItem("vorota-shop")')
+    page.goto(BASE + '/#home')
+    page.reload()
+    print('Garage scope: 12 products/3 categories, stable IDs, one hero; all removed category/product hashes redirect to catalog; stale saved items pruned; empty search handled.')
+
+
 def check_phone(page):
     phone = page.locator('form.lead-form input[type=tel]').first
     for number in ('+79991234567', '89991234567', '9991234567', '+ 7 999 123 45 67',
@@ -91,23 +116,23 @@ def check_keyboard(page):
 
 
 def check_product_choice(page):
-    product_id = page.evaluate("() => PRODUCTS.find(p => p.cat === 'sliding').id")
+    product_id = page.evaluate("() => PRODUCTS.find(p => p.cat === 'garage').id")
     page.goto(BASE + f'/#item-{product_id}')
     page.locator('header [data-modal=calc]').click()
     form = page.locator('#layer form.lead-form')
-    assert form.locator('[name=door]').input_value() == 'Откатные ворота'
+    assert form.locator('[name=door]').input_value() == 'Гаражные ворота'
     form.locator('[name=door]').select_option(label='Автоматика')
     data = form.evaluate('(form) => leadPayload(form)')
     assert data['door'] == 'Автоматика'
     assert f'арт. {product_id}' in data['product']
     form.evaluate('(form) => form.reset()')
-    assert form.locator('[name=door]').input_value() == 'Откатные ворота'
+    assert form.locator('[name=door]').input_value() == 'Гаражные ворота'
     page.keyboard.press('Escape')
     page.locator('header [data-modal=call]').click()
     data = page.locator('#layer form.lead-form').evaluate('(form) => leadPayload(form)')
-    assert data['door'] == 'Откатные ворота'
+    assert data['door'] == 'Гаражные ворота'
     page.keyboard.press('Escape')
-    print('Product context: sliding category preselected, reset preserves it, explicit choice wins; callback uses product category.')
+    print('Product context: garage category preselected, reset preserves it, explicit choice wins; callback uses product category.')
 
 
 def check_partnership_validation(page):
@@ -215,6 +240,7 @@ def main():
         page = browser.new_page()
         page.goto(BASE)
         page.wait_for_load_state('networkidle')
+        check_garage_only(page)
         check_phone(page)
         check_keyboard(page)
         check_product_choice(page)

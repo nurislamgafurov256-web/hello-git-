@@ -500,11 +500,11 @@ def test_tat_tech_branding_and_vector_assets(site):
     page = site[0].get('/').text
     privacy = site[0].get('/privacy').text
     script = site[0].get('/static/app.js').text
-    assert '<title>TatTech — ворота и автоматика</title>' in page
-    assert '<meta name="description" content="TatTech — каталог ворот и автоматики.' in page
+    assert '<title>TatTech — гаражные ворота и автоматика</title>' in page
+    assert '<meta name="description" content="TatTech — каталог гаражных ворот и автоматики.' in page
     assert '<meta property="og:site_name" content="TatTech">' in page
-    assert '<meta property="og:title" content="TatTech — ворота и автоматика">' in page
-    assert '<meta property="og:description" content="TatTech — каталог ворот и автоматики.' in page
+    assert '<meta property="og:title" content="TatTech — гаражные ворота и автоматика">' in page
+    assert '<meta property="og:description" content="TatTech — каталог гаражных ворот и автоматики.' in page
     assert 'aria-label="TatTech — на главную"' in page and page.count('alt="TatTech"') == 2
     assert '<title>Политика конфиденциальности — TatTech</title>' in privacy
     assert "const BRAND='TatTech'" in script
@@ -542,9 +542,9 @@ def test_brand_button_colors_have_accessible_contrast(site):
 
 
 def test_configurator_lead_uses_existing_fields(site, telegram):
-    data = {**payload(), 'door': 'Откатные ворота', 'form_title': 'Конфигуратор',
+    data = {**payload(), 'door': 'Гаражные ворота', 'form_title': 'Конфигуратор',
             'opening_size': '4200×2200', 'section': '#config',
-            'product': 'Откатные, 4200×2200 мм, RAL 7016 (антрацит), автоматика: да, ориентировочно от 120 000 ₽'}
+            'product': 'Гаражные секционные, 4200×2200 мм, RAL 7016 (антрацит), автоматика: да, ориентировочно от 120 000 ₽'}
     assert site[0].post('/api/lead', json=data).status_code == 200
     message = telegram.call_args.kwargs['json']['text']
     assert 'Форма: Конфигуратор' in message and data['product'] in message
@@ -570,7 +570,7 @@ def test_premium_assets_are_local_and_lazy(site):
     assert "script-src 'self'" in site[0].get('/').headers['content-security-policy']
 
 
-@pytest.mark.parametrize('kind', ['sliding', 'garage', 'swing'])
+@pytest.mark.parametrize('kind', ['garage'])
 @pytest.mark.parametrize('suffix,mime', [('loop.mp4', 'video/mp4'), ('loop.webm', 'video/webm'),
                                        ('loop_720.mp4', 'video/mp4'), ('loop_720.webm', 'video/webm'),
                                        ('poster.jpg', 'image/jpeg'), ('poster_720.jpg', 'image/jpeg')])
@@ -598,6 +598,16 @@ def test_hero_media_types_ranges_and_cache(site, kind, suffix, mime):
     invalid = client.get(url, headers={'Range': f'bytes={size}-'})
     assert invalid.status_code == 416 and invalid.headers['content-range'] == f'bytes */{size}'
     assert client.get(url, headers={'Range': 'bytes=invalid'}).status_code == 400
+
+
+@pytest.mark.parametrize('door', ['Откатные ворота', 'Распашные ворота', 'Промышленные ворота', 'Рольворота', 'Шлагбаумы'])
+def test_removed_door_categories_are_rejected(site, telegram, door):
+    response = site[0].post('/api/lead', json={**payload(), 'door': door})
+    assert response.status_code == 400
+    assert response.json()['field'] == 'door'
+    telegram.assert_not_called()
+    with sqlite3.connect(site[1]) as db:
+        assert db.execute('SELECT COUNT(*) FROM leads').fetchone()[0] == 0
 
 
 def test_missing_hero_media_is_not_cached(site):

@@ -49,8 +49,8 @@ def main():
             page.expose_function('reportCSP', lambda value: violations.append(value))
             page.add_init_script('document.addEventListener("securitypolicyviolation",e=>reportCSP(e.violatedDirective))')
             page.goto(BASE + '/#config')
-            for kind, count in (('garage', 4), ('sliding', 1), ('swing', 2)):
-                page.locator('#configControls [name=type]').select_option(kind)
+            for kind, count in (('garage', 4),):
+                expect(page.locator('#configControls [name=type]')).to_have_count(0)
                 canvas = loaded(page, kind)
                 controls = page.locator('#configControls [name=automation]')
                 for enabled in (False, True):
@@ -58,7 +58,7 @@ def main():
                     drives = page.locator('#configPreview .gate-preview').evaluate('''h=>{
                       let groups=[];h.__gateTest.model.traverse(o=>{if(o.name.startsWith('Automation_')&&!o.parent?.name.startsWith('Automation_'))groups.push(o.visible);});return groups;
                     }''')
-                    assert len(drives) == {'sliding':2,'garage':1,'swing':2}[kind] and all(value == enabled for value in drives), (kind, enabled, drives)
+                    assert len(drives) == 1 and all(value == enabled for value in drives), (kind, enabled, drives)
                 assert canvas.evaluate('(c)=>c.parentElement.__gateTest.renderer.getPixelRatio()') <= 1.5
                 samples = page.locator('#configPreview .gate-preview').evaluate('''(h)=>{
                   let samples=[];for(let i=0;i<=40;i++){h.__gateTest.freeze(i/40);samples.push(h.__gateTest.inspect());}h.__gateTest.freeze(0,true);return samples;
@@ -75,21 +75,21 @@ def main():
                 assert canvas.get_attribute('data-frames') == before
                 canvas.screenshot(path=str(OUT / f'real3d_{args.phase}_{kind}_{width}.png'))
                 results.append({'type': kind, 'width': width, **canvas.evaluate('(c)=>({...c.dataset})')})
-            print(f'GLB {width}: 3 types; finite geometry/matrices at 41 poses; moving nodes 4/1/2; sectional clears ceiling/lintel; DPR <=1.5; static scene stops rendering.')
-            print(f'Automation {width}: sliding drive/rack, garage ceiling drive and both swing actuators follow off/on controls.')
+            print(f'GLB {width}: garage only; finite geometry/matrices at 41 poses; 4 moving panels; sectional clears ceiling/lintel; DPR <=1.5; static scene stops rendering.')
+            print(f'Automation {width}: garage ceiling drive follow off/on controls.')
             page.locator('#configControls [name=width]').fill('5000');page.locator('#configControls [name=width]').press('Tab')
             page.locator('#configControls [name=height]').fill('2500');page.locator('#configControls [name=height]').press('Tab')
             page.locator('#configControls [name=color][value="8017"]').check()
             state=page.locator('#configPreview .gate-preview').evaluate('''h=>{
               const d=h.__gateTest;let gate=[],fixed=[];d.model.traverse(o=>{let n=o.parent;while(n&&!n.name.startsWith('Moving_'))n=n.parent;
               for(const m of [].concat(o.material||[]))if(m.name.startsWith('RAL 7016'))(n?gate:fixed).push(m.color.getHexString());});return {scale:d.model.scale.toArray(),gate,fixed};}''')
-            assert state['scale'][0] == 1.25 and abs(state['scale'][1] - 2500 / 1900) < 1e-9
+            assert abs(state['scale'][0] - 5000 / 3000) < 1e-9 and abs(state['scale'][1] - 2500 / 2200) < 1e-9
             height=page.locator('#configPreview .gate-preview').evaluate('h=>{h.__gateTest.freeze(0);return h.__gateTest.inspect().leafHeight;}')
             assert abs(height - 2.5) / 2.5 < .01, height
-            print(f'Dimensions {width}: closed gate leaf bbox matches input within 1% for all three types, including swing at 2500 mm.')
+            print(f'Dimensions {width}: closed gate leaf bbox matches input within 1% for garage at 2500 mm.')
             assert state['gate'] and len(set(state['gate'])) == 1 and state['gate'][0] != '383e42'
             assert all(color == '383e42' for color in state['fixed'])
-            canvas=loaded(page,'swing')
+            canvas=loaded(page,'garage')
             page.evaluate('window.loss=document.querySelector("#configPreview canvas").getContext("webgl2").getExtension("WEBGL_lose_context");loss.loseContext()')
             expect(page.locator('#configPreview .gate-fallback')).to_be_visible()
             page.evaluate('loss.restoreContext()')
