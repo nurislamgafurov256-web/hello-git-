@@ -1,139 +1,370 @@
 <!doctype html>
 <html lang="ru">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TatTech — гаражные ворота и автоматика</title>
-<meta name="description" content="TatTech — каталог гаражных ворот и автоматики. Подбор, замер, расчёт стоимости и монтаж.">
-<meta property="og:site_name" content="TatTech">
-<meta property="og:title" content="TatTech — гаражные ворота и автоматика">
-<meta property="og:description" content="TatTech — каталог гаражных ворот и автоматики. Подбор, замер, расчёт стоимости и монтаж.">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-<a class="skip-link" href="#main">К основному содержанию</a>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>TatTech — гаражные ворота и автоматика</title>
+    <meta
+      name="description"
+      content="TatTech — каталог гаражных ворот и автоматики. Подбор, замер, расчёт стоимости и монтаж."
+    />
+    <meta property="og:site_name" content="TatTech" />
+    <meta property="og:title" content="TatTech — гаражные ворота и автоматика" />
+    <meta
+      property="og:description"
+      content="TatTech — каталог гаражных ворот и автоматики. Подбор, замер, расчёт стоимости и монтаж."
+    />
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <meta name="claude:viewport-fit-sides" content="cover" />
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">К основному содержанию</a>
 
-
-<!-- ===== ШАПКА ===== -->
-<header>
-  <div class="tb">
-    <div class="wrap">
-      <button class="city" type="button" data-modal="city"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s7-7.4 7-13a7 7 0 10-14 0c0 5.6 7 13 7 13z"/><circle cx="12" cy="9" r="2.5"/></svg>Ваш город: <b id="cityName">Казань</b></button>
-      <nav class="tb-menu" aria-label="Меню">
-        <div class="dd" data-group="company"><button type="button">Компания</button>
-          <div class="dd-menu"><a href="#about">О компании</a><a href="#production">Производство</a><a href="#reviews">Отзывы</a><a href="#news">Новости</a><a href="#requisites">Реквизиты</a></div></div>
-        <div class="dd" data-group="clients"><button type="button">Клиентам</button>
-          <div class="dd-menu"><a href="#delivery">Доставка и оплата</a><a href="#services">Услуги и монтаж</a><a href="#guarantee">Гарантия</a><a href="#sales">Акции</a><a href="#faq">Вопрос-ответ</a></div></div>
-        <a href="#partners" data-link="partners">Сотрудничество</a>
-        <a href="#contacts" data-link="contacts">Контакты</a>
-      </nav>
-    </div>
-  </div>
-
-  <div class="hm">
-    <div class="wrap">
-      <button class="burger" type="button" id="burger" aria-label="Открыть меню"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-      <a class="logo" href="#home" aria-label="TatTech — на главную">
-        <img class="logo-wordmark" src="/static/logo.svg" alt="TatTech" width="8008" height="1470">
-        <span class="logo-sub">гаражные ворота и автоматика</span>
-      </a>
-      <div class="hm-info">
-        <div class="hm-i addr"><b>г. Казань, адрес уточняется</b><span>пн–сб 9:00–18:00</span></div>
-        <div class="hm-i"><a class="hm-phone" href="tel:+70000000000">+7 (000) 000-00-00</a><button class="link" type="button" data-modal="call" style="font-size:13px;justify-self:start">Заказать звонок</button></div>
-        <div class="hm-i addr"><span>Почта</span><b>info@название.рф</b></div>
-        <button class="btn btn-main" type="button" data-modal="calc">Рассчитать стоимость</button>
-        <div class="hm-icons">
-          <a class="ic" href="#compare" aria-label="Сравнение"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 20V10M12 20V4M18 20v-7"/></svg><span class="lbl">Сравнить</span><span class="cnt" id="cmpN" data-n="0">0</span></a>
-          <a class="ic" href="#fav" aria-label="Закладки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg><span class="lbl">Закладки</span><span class="cnt" id="favN" data-n="0">0</span></a>
-          <a class="ic" href="#cart" aria-label="Корзина"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h2l2.4 11h11L21 7H6.3"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg><span class="ic-sum lbl" id="cartSum">0 ₽</span><span class="cnt" id="cartN" data-n="0">0</span></a>
+    <!-- ===== ШАПКА ===== -->
+    <header>
+      <div class="tb">
+        <div class="wrap">
+          <button class="city" type="button" data-modal="city">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M12 22s7-7.4 7-13a7 7 0 10-14 0c0 5.6 7 13 7 13z" />
+              <circle cx="12" cy="9" r="2.5" /></svg
+            >Ваш город: <b id="cityName">Казань</b>
+          </button>
+          <nav class="tb-menu" aria-label="Меню">
+            <div class="dd" data-group="company">
+              <button type="button">Компания</button>
+              <div class="dd-menu">
+                <a href="#about">О компании</a><a href="#production">Производство</a
+                ><a href="#reviews">Отзывы</a><a href="#news">Новости</a
+                ><a href="#requisites">Реквизиты</a>
+              </div>
+            </div>
+            <div class="dd" data-group="clients">
+              <button type="button">Клиентам</button>
+              <div class="dd-menu">
+                <a href="#delivery">Доставка и оплата</a><a href="#services">Услуги и монтаж</a
+                ><a href="#guarantee">Гарантия</a><a href="#sales">Акции</a
+                ><a href="#faq">Вопрос-ответ</a>
+              </div>
+            </div>
+            <a href="#partners" data-link="partners">Сотрудничество</a>
+            <a href="#contacts" data-link="contacts">Контакты</a>
+          </nav>
         </div>
       </div>
-    </div>
-  </div>
 
-  <div class="cb">
-    <div class="wrap">
-      <div class="dd">
-        <button class="cat-btn" type="button" id="catBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Каталог</button>
-        <div class="dd-menu" id="catMenu"></div>
+      <div class="hm">
+        <div class="wrap">
+          <button class="burger" type="button" id="burger" aria-label="Открыть меню">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          <a class="logo" href="#home" aria-label="TatTech — на главную">
+            <img
+              class="logo-wordmark"
+              src="/static/logo.svg"
+              alt="TatTech"
+              width="8008"
+              height="1470"
+            />
+            <span class="logo-sub">гаражные ворота и автоматика</span>
+          </a>
+          <div class="hm-info">
+            <div class="hm-i addr">
+              <b>г. Казань, адрес уточняется</b><span>пн–сб 9:00–18:00</span>
+            </div>
+            <div class="hm-i">
+              <a class="hm-phone" href="tel:+70000000000">+7 (000) 000-00-00</a
+              ><button
+                class="link"
+                type="button"
+                data-modal="call"
+                style="font-size: 13px; justify-self: start"
+              >
+                Заказать звонок
+              </button>
+            </div>
+            <div class="hm-i addr"><span>Почта</span><b>info@название.рф</b></div>
+            <button class="btn btn-main" type="button" data-modal="calc">
+              Рассчитать стоимость
+            </button>
+            <div class="hm-icons">
+              <a class="ic" href="#compare" aria-label="Сравнение"
+                ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M6 20V10M12 20V4M18 20v-7" /></svg
+                ><span class="lbl">Сравнить</span><span class="cnt" id="cmpN" data-n="0">0</span></a
+              >
+              <a class="ic" href="#fav" aria-label="Закладки"
+                ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z" /></svg
+                ><span class="lbl">Закладки</span><span class="cnt" id="favN" data-n="0">0</span></a
+              >
+              <a class="ic" href="#cart" aria-label="Корзина"
+                ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M3 4h2l2.4 11h11L21 7H6.3" />
+                  <circle cx="9" cy="19.5" r="1.4" />
+                  <circle cx="17" cy="19.5" r="1.4" /></svg
+                ><span class="ic-sum lbl" id="cartSum">0 ₽</span
+                ><span class="cnt" id="cartN" data-n="0">0</span></a
+              >
+            </div>
+          </div>
+        </div>
       </div>
-      <nav class="cb-links" id="cbLinks" aria-label="Категории"></nav>
-      <form class="search" id="searchForm" role="search">
-        <input id="q" type="search" placeholder="Поиск по каталогу" aria-label="Поиск по каталогу">
-        <button type="submit" aria-label="Найти"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
-      </form>
-    </div>
-  </div>
-</header>
 
-<main id="main" tabindex="-1" data-form-token="$form_token">
-<!-- ===== БАННЕР (только на главной) ===== -->
-<section class="banner" id="banner" aria-roledescription="карусель" aria-label="Предложения">
-  <div class="slide on">
-    <div class="wrap">
-      <div>
-        <div class="eyebrow" style="color:inherit;opacity:.6">Гаражные ворота</div>
-        <div class="h1" role="heading" aria-level="1">Секционные ворота <em>в любом цвете</em> RAL</div>
-        <p class="lead-txt">Утеплённые сэндвич-панели 40 мм, управление с пульта или телефона.</p>
-        <div class="hero-price"><b>от 48 900 ₽</b><span>2500×2000 мм</span></div>
-        <div class="cta-row"><a class="btn btn-main" href="#cat-garage">Смотреть каталог</a><button class="btn btn-ghost" type="button" data-modal="calc">Рассчитать стоимость</button><a class="hero-config" href="#config">Собрать ворота в 3D <span aria-hidden="true">↗</span></a></div>
+      <div class="cb">
+        <div class="wrap">
+          <div class="dd">
+            <button class="cat-btn" type="button" id="catBtn">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+              >
+                <path d="M4 6h16M4 12h16M4 18h16" /></svg
+              >Каталог
+            </button>
+            <div class="dd-menu" id="catMenu"></div>
+          </div>
+          <nav class="cb-links" id="cbLinks" aria-label="Категории"></nav>
+          <form class="search" id="searchForm" role="search">
+            <input
+              id="q"
+              type="search"
+              placeholder="Поиск по каталогу"
+              aria-label="Поиск по каталогу"
+            />
+            <button type="submit" aria-label="Найти">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+            </button>
+          </form>
+        </div>
       </div>
-      <figure class="scene hero-film" data-video="garage" aria-hidden="true"><picture><source media="(max-width: 768px)" srcset="/static/video/blender_garage_poster_720.jpg"><img src="/static/video/blender_garage_poster.jpg" width="1280" height="800" alt=""></picture></figure>
-    </div>
-  </div>
-  <div class="b-ctrl">
-    <div class="wrap">
-      <button class="b-pause" type="button" aria-pressed="false" aria-label="Пауза анимации">Ⅱ</button>
-    </div>
-  </div>
-</section>
-<div class="hazard" id="bannerHz" aria-hidden="true"></div>
+    </header>
 
-<div id="app"></div>
-<p id="cart-update" class="visually-hidden" role="status"></p>
-<noscript><section class="wrap band" id="lead"><h1>Заказать звонок</h1><form id="lead-form" method="post" action="/api/lead" aria-label="Заказать звонок без JavaScript" novalidate>
-<input type="hidden" name="token" value="$form_token">
-<div class="form-row">
-<div><label for="lead-name">Ваше имя</label><input id="lead-name" name="name" value="$name" required autocomplete="name" $name_error><p class="field-error" id="lead-name-error" $name_hidden>$name_feedback</p></div>
-<div><label for="lead-phone">Телефон</label><input id="lead-phone" name="phone" value="$phone" type="tel" required autocomplete="tel" $phone_error><p class="field-hint" id="lead-phone-hint">Например, +7 (999) 123-45-67</p><p class="field-error" id="lead-phone-error" $phone_hidden>$phone_feedback</p></div>
-</div>
-<div><label>Тип ворот<select id="lead-door" name="door" $door_error><option value="">Помогите мне выбрать</option><option $door_1>Гаражные ворота</option><option $door_2>Автоматика</option><option $door_3>Пульты и аксессуары</option><option $door_4>Пока не знаю</option></select></label><p class="field-error" id="lead-door-error" $door_hidden>$door_feedback</p></div>
-<div><label>Комментарий <span>(необязательно)</span><!-- prettier-ignore --><textarea id="lead-comment" name="comment" rows="2" placeholder="Например: город или район, размеры проёма" $comment_error>$comment</textarea></label><p class="field-error" id="lead-comment-error" $comment_hidden>$comment_feedback</p></div>
-<div class="honeypot" aria-hidden="true"><label>Ваш сайт<input name="website" tabindex="-1" autocomplete="off"></label></div>
-<div class="consent"><input id="lead-consent" type="checkbox" name="consent" required $consent $consent_error><div><label for="lead-consent">Даю согласие на обработку персональных данных</label> в соответствии с <a href="/privacy" target="_blank" rel="noopener">политикой конфиденциальности</a> (152-ФЗ).<p class="field-error" id="lead-consent-error" $consent_hidden>$consent_feedback</p></div></div>
-<button class="btn btn-main" type="submit">Заказать звонок <span aria-hidden="true">↗</span></button>
-<p id="form-status" role="status" tabindex="-1"$message_focus>$message</p>
-</form></section></noscript>
-</main>
+    <main id="main" tabindex="-1" data-form-token="$form_token">
+      <!-- ===== БАННЕР (только на главной) ===== -->
+      <section class="banner" id="banner" aria-roledescription="карусель" aria-label="Предложения">
+        <div class="slide on">
+          <div class="wrap">
+            <div>
+              <div class="eyebrow" style="color: inherit; opacity: 0.6">Гаражные ворота</div>
+              <div class="h1" role="heading" aria-level="1">
+                Секционные ворота <em>в любом цвете</em> RAL
+              </div>
+              <p class="lead-txt">
+                Утеплённые сэндвич-панели 40 мм, управление с пульта или телефона.
+              </p>
+              <div class="hero-price"><b>от 48 900 ₽</b><span>2500×2000 мм</span></div>
+              <div class="cta-row">
+                <a class="btn btn-main" href="#cat-garage">Смотреть каталог</a
+                ><button class="btn btn-ghost" type="button" data-modal="calc">
+                  Рассчитать стоимость</button
+                ><a class="hero-config" href="#config"
+                  >Собрать ворота в 3D <span aria-hidden="true">↗</span></a
+                >
+              </div>
+            </div>
+            <figure class="scene hero-film" data-video="garage" aria-hidden="true">
+              <picture
+                ><source
+                  media="(max-width: 768px)"
+                  srcset="/static/video/blender_garage_poster_720.jpg" />
+                <img src="/static/video/blender_garage_poster.jpg" width="1280" height="800" alt=""
+              /></picture>
+            </figure>
+          </div>
+        </div>
+        <div class="b-ctrl">
+          <div class="wrap">
+            <button class="b-pause" type="button" aria-pressed="false" aria-label="Пауза анимации">
+              Ⅱ
+            </button>
+          </div>
+        </div>
+      </section>
+      <div class="hazard" id="bannerHz" aria-hidden="true"></div>
 
-<!-- ===== ПОДВАЛ ===== -->
-<footer>
-  <div class="wrap footer-brand"><a class="logo" href="#home" aria-label="TatTech — на главную"><img class="logo-wordmark" src="/static/logo-light.svg" alt="TatTech" width="8008" height="1470"><span class="logo-sub">гаражные ворота и автоматика</span></a></div>
-  <div class="wrap f-top">
-    <div><h2>Каталог</h2><nav id="fCats" aria-label="Каталог в подвале"></nav></div>
-    <div><h2>Компания</h2><nav aria-label="Информация о компании"><a href="#about">О компании</a><a href="#production">Производство</a><a href="#partners">Сотрудничество</a><a href="#reviews">Отзывы</a><a href="#news">Новости</a><a href="#requisites">Реквизиты</a></nav></div>
-    <div><h2>Клиентам</h2><nav aria-label="Информация для клиентов"><a href="#delivery">Доставка и оплата</a><a href="#services">Услуги и монтаж</a><a href="#guarantee">Гарантия</a><a href="#sales">Акции</a><a href="#faq">Вопрос-ответ</a><a href="#calc">Рассчитать стоимость</a></nav></div>
-    <div><h2>Контакты</h2>
-      <div style="display:grid;gap:6px;opacity:.85">
-        <b style="font-family:var(--f-display);font-size:20px;font-weight:600">+7 (000) 000-00-00</b>
-        <span>info@название.рф</span><span>г. Казань, адрес уточняется</span><span>пн–сб 9:00–18:00</span>
-        <button class="link" type="button" data-modal="call" style="justify-self:start;color:var(--accent)">Заказать звонок</button>
+      <div id="app"></div>
+      <p id="cart-update" class="visually-hidden" role="status"></p>
+      <noscript
+        ><section class="wrap band" id="lead">
+          <h1>Заказать звонок</h1>
+          <form
+            id="lead-form"
+            method="post"
+            action="/api/lead"
+            aria-label="Заказать звонок без JavaScript"
+            novalidate
+          >
+            <input type="hidden" name="token" value="$form_token" />
+            <div class="form-row">
+              <div>
+                <label for="lead-name">Ваше имя</label
+                ><input
+                  id="lead-name"
+                  name="name"
+                  value="$name"
+                  required
+                  autocomplete="name"
+                  $name_error
+                />
+                <p class="field-error" id="lead-name-error" $name_hidden>$name_feedback</p>
+              </div>
+              <div>
+                <label for="lead-phone">Телефон</label
+                ><input
+                  id="lead-phone"
+                  name="phone"
+                  value="$phone"
+                  type="tel"
+                  required
+                  autocomplete="tel"
+                  $phone_error
+                />
+                <p class="field-hint" id="lead-phone-hint">Например, +7 (999) 123-45-67</p>
+                <p class="field-error" id="lead-phone-error" $phone_hidden>$phone_feedback</p>
+              </div>
+            </div>
+            <div>
+              <label
+                >Тип ворот<select id="lead-door" name="door" $door_error>
+                  <option value="">Помогите мне выбрать</option>
+                  <option $door_1>Гаражные ворота</option>
+                  <option $door_2>Автоматика</option>
+                  <option $door_3>Пульты и аксессуары</option>
+                  <option $door_4>Пока не знаю</option>
+                </select></label
+              >
+              <p class="field-error" id="lead-door-error" $door_hidden>$door_feedback</p>
+            </div>
+            <div>
+              <label
+                >Комментарий
+                <span>(необязательно)</span
+                ><!-- prettier-ignore --><textarea id="lead-comment" name="comment" rows="2" placeholder="Например: город или район, размеры проёма" $comment_error>$comment</textarea>
+              </label>
+              <p class="field-error" id="lead-comment-error" $comment_hidden>$comment_feedback</p>
+            </div>
+            <div class="honeypot" aria-hidden="true">
+              <label>Ваш сайт<input name="website" tabindex="-1" autocomplete="off" /></label>
+            </div>
+            <div class="consent">
+              <input
+                id="lead-consent"
+                type="checkbox"
+                name="consent"
+                required
+                $consent
+                $consent_error
+              />
+              <div>
+                <label for="lead-consent">Даю согласие на обработку персональных данных</label> в
+                соответствии с
+                <a href="/privacy" target="_blank" rel="noopener">политикой конфиденциальности</a>
+                (152-ФЗ).
+                <p class="field-error" id="lead-consent-error" $consent_hidden>$consent_feedback</p>
+              </div>
+            </div>
+            <button class="btn btn-main" type="submit">
+              Заказать звонок <span aria-hidden="true">↗</span>
+            </button>
+            <p id="form-status" role="status" tabindex="-1" $message_focus>$message</p>
+          </form>
+        </section></noscript
+      >
+    </main>
+
+    <!-- ===== ПОДВАЛ ===== -->
+    <footer>
+      <div class="wrap footer-brand">
+        <a class="logo" href="#home" aria-label="TatTech — на главную"
+          ><img
+            class="logo-wordmark"
+            src="/static/logo-light.svg"
+            alt="TatTech"
+            width="8008"
+            height="1470"
+          /><span class="logo-sub">гаражные ворота и автоматика</span></a
+        >
       </div>
-      <div class="soc" aria-label="Соцсети (ссылки добавим позже)"><span>ВК</span><span>TG</span><span>MAX</span><span>Rutube</span><span>Дзен</span></div>
-    </div>
-  </div>
-  <div class="wrap f-bot">
-    <span>© 2026 TatTech · ООО / ИП, ИНН уточняется</span>
-    <span>Цены на сайте носят информационный характер и не являются публичной офертой. Итоговую стоимость рассчитывает менеджер.</span>
-    <span>Политика обработки персональных данных</span>
-  </div>
-</footer>
+      <div class="wrap f-top">
+        <div>
+          <h2>Каталог</h2>
+          <nav id="fCats" aria-label="Каталог в подвале"></nav>
+        </div>
+        <div>
+          <h2>Компания</h2>
+          <nav aria-label="Информация о компании">
+            <a href="#about">О компании</a><a href="#production">Производство</a
+            ><a href="#partners">Сотрудничество</a><a href="#reviews">Отзывы</a
+            ><a href="#news">Новости</a><a href="#requisites">Реквизиты</a>
+          </nav>
+        </div>
+        <div>
+          <h2>Клиентам</h2>
+          <nav aria-label="Информация для клиентов">
+            <a href="#delivery">Доставка и оплата</a><a href="#services">Услуги и монтаж</a
+            ><a href="#guarantee">Гарантия</a><a href="#sales">Акции</a
+            ><a href="#faq">Вопрос-ответ</a><a href="#calc">Рассчитать стоимость</a>
+          </nav>
+        </div>
+        <div>
+          <h2>Контакты</h2>
+          <div style="display: grid; gap: 6px; opacity: 0.85">
+            <b style="font-family: var(--f-display); font-size: 20px; font-weight: 600"
+              >+7 (000) 000-00-00</b
+            >
+            <span>info@название.рф</span><span>г. Казань, адрес уточняется</span
+            ><span>пн–сб 9:00–18:00</span>
+            <button
+              class="link"
+              type="button"
+              data-modal="call"
+              style="justify-self: start; color: var(--accent)"
+            >
+              Заказать звонок
+            </button>
+          </div>
+          <div class="soc" aria-label="Соцсети (ссылки добавим позже)">
+            <span>ВК</span><span>TG</span><span>MAX</span><span>Rutube</span><span>Дзен</span>
+          </div>
+        </div>
+      </div>
+      <div class="wrap f-bot">
+        <span>© 2026 TatTech · ООО / ИП, ИНН уточняется</span>
+        <span
+          >Цены на сайте носят информационный характер и не являются публичной офертой. Итоговую
+          стоимость рассчитывает менеджер.</span
+        >
+        <span>Политика обработки персональных данных</span>
+      </div>
+    </footer>
 
-<div id="layer"></div>
+    <div id="layer"></div>
 
-<script src="/static/app.js" defer></script>
-
-</body>
+    <script src="/static/app.js" defer></script>
+  </body>
 </html>

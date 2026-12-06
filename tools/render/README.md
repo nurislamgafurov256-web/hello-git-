@@ -41,11 +41,11 @@ is included in the official distribution. The gate models and landscape geometry
 are procedural. Three additional CC0 Poly Haven surface sets add photographed
 wear/grain without external models:
 
-| Asset | Author | Use |
-|---|---|---|
-| [Plastered Wall 04](https://polyhaven.com/a/plastered_wall_04) | Rob Tuytel | plaster microdetail |
+| Asset                                                                      | Author                          | Use                  |
+| -------------------------------------------------------------------------- | ------------------------------- | -------------------- |
+| [Plastered Wall 04](https://polyhaven.com/a/plastered_wall_04)             | Rob Tuytel                      | plaster microdetail  |
 | [Concrete Floor Worn 001](https://polyhaven.com/a/concrete_floor_worn_001) | Dimitrios Savva / Rico Cilliers | paver wear/aggregate |
-| [Wood Table 001](https://polyhaven.com/a/wood_table_001) | Dimitrios Savva / Rico Cilliers | timber grain |
+| [Wood Table 001](https://polyhaven.com/a/wood_table_001)                   | Dimitrios Savva / Rico Cilliers | timber grain         |
 
 Each uses 2K JPG diffuse, roughness and height maps. Hash pins are in
 `fetch_surfaces.py`; raw API metadata records names, dimensions and authors.
@@ -131,12 +131,12 @@ an animation smoke test is still required after approval.
 Blender 4.2.23 / CPU Cycles, six render threads on the 8-vCPU Xeon host,
 1280×800, up to 192 samples, threshold 0.012, OIDN, photographic surface maps:
 
-| Type | Cold frame, seconds | 6 s / 144 frames | 8 s / 192 frames |
-|---|---:|---:|---:|
-| Sliding | 166.699 | 6.67 h | 8.89 h |
-| Garage | 189.658 | 7.59 h | 10.12 h |
-| Swing | 171.853 | 6.87 h | 9.17 h |
-| **All three, serial** | | **21.13 h** | **28.17 h** |
+| Type                  | Cold frame, seconds | 6 s / 144 frames | 8 s / 192 frames |
+| --------------------- | ------------------: | ---------------: | ---------------: |
+| Sliding               |             166.699 |           6.67 h |           8.89 h |
+| Garage                |             189.658 |           7.59 h |          10.12 h |
+| Swing                 |             171.853 |           6.87 h |           9.17 h |
+| **All three, serial** |                     |      **21.13 h** |      **28.17 h** |
 
 Sidecars/logs: `/home/ubuntu/appdata/claude/blender_bench_{sliding,garage,swing}.{json,log}`.
 These are measured still frames, not measured animated sequences. Reserve
