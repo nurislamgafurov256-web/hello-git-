@@ -2,7 +2,10 @@
 import hashlib
 
 import os
+import re
 from pathlib import Path
+
+from browser_modules import module_evaluate
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -23,8 +26,8 @@ def playing(page):
       const v=document.querySelector('.slide.on video');
       return v&&!v.paused&&v.readyState>=2&&v.currentTime>0;
     }''')
-    page.evaluate('stopBanner()')
-    return page.locator('.slide').nth(page.evaluate('cur')).locator('video')
+    module_evaluate(page, 'stopBanner()')
+    return page.locator('.slide.on video')
 
 
 def stopped(page, video):
@@ -40,7 +43,7 @@ def check_hero(browser, base, out):
     page.goto(base)
     video=playing(page)
     page.tap('.slide.on .lead-txt')
-    assert page.evaluate('pointerInBanner') is False
+    expect(page.locator('#banner')).not_to_have_class(re.compile(r'\bpaused\b'))
     video=playing(page)
     page.locator('footer').scroll_into_view_if_needed();stopped(page,video)
     page.evaluate('scrollTo(0,0)');video=playing(page)
@@ -121,7 +124,7 @@ def check_hero(browser, base, out):
         assert not any('_loop' in url or 'three.module' in url for url in requests), (mode,requests)
         assert page.locator('.hero-film video source').count()==0
         if mode!='noJS':
-            page.evaluate('show(1)');page.wait_for_timeout(100)
+            module_evaluate(page, 'show(1)');page.wait_for_timeout(100)
             assert page.locator('.hero-film video source').count()==0
         context.close()
     print('Hero fallbacks: reduced motion, Save-Data, 2g, slow-2g and no JS show posters without video requests.')
@@ -149,7 +152,7 @@ def check_glb_hero(browser, base, out):
     page.on('request',lambda r:requests.append(r.url))
     page.expose_function('glbViolation',lambda value:violations.append(value))
     page.add_init_script('document.addEventListener("securitypolicyviolation",e=>glbViolation(e.violatedDirective))')
-    page.goto(base);page.evaluate('stopBanner()')
+    page.goto(base);module_evaluate(page, 'stopBanner()')
     canvas=page.locator('.slide.on .gate-canvas')
     expect(canvas).to_have_attribute('data-model','garage',timeout=60000)
     assert not any('_loop.' in url for url in requests)
@@ -165,7 +168,7 @@ def check_glb_hero(browser, base, out):
     expect(page.locator('#banner canvas')).to_have_count(0)
     page.evaluate('scrollTo(0,0)')
     expect(page.locator('.slide.on canvas')).to_have_attribute('data-model','garage',timeout=60000)
-    page.locator('.b-pause').click();release_focus(page);page.evaluate('stopBanner()')
+    page.locator('.b-pause').click();release_focus(page);module_evaluate(page, 'stopBanner()')
     page.wait_for_function('()=>Number(document.querySelector(".slide.on canvas").dataset.opening)>.05')
     expect(page.locator('.slide.on canvas')).to_have_attribute('data-model','garage',timeout=60000)
     assert page.locator('#banner canvas').count()==1

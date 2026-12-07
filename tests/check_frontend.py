@@ -1,6 +1,9 @@
 """Optional browser regressions: pip install playwright; python tests/check_frontend.py."""
+import json
 import os
 import time
+
+from browser_modules import module_evaluate
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -9,8 +12,65 @@ BASE = os.getenv('FRONTEND_URL', 'http://127.0.0.1:8094')
 PHONE = '+7999' + str(int(time.time()) % 10000000).zfill(7)
 
 
+def check_module_boundaries(page):
+    assert page.evaluate('typeof S === "undefined" && typeof PRODUCTS === "undefined"')
+    page.evaluate('''() => {
+      const button = document.querySelector('[data-buy]');
+      button.dataset.modal = 'call';
+      document.addEventListener('click', () => window.clickBubbled = true, {once: true});
+    }''')
+    page.locator('[data-buy]').first.click()
+    assert page.locator('#layer').evaluate('(el) => !el.firstElementChild')
+    assert page.evaluate('window.clickBubbled')
+    page.locator('header [data-modal=call]').first.click()
+    page.locator('#layer .x').evaluate('(el) => el.dataset.buy = "1002"')
+    page.locator('#layer .x').click()
+    assert module_evaluate(page, 'S.cart[1002] === undefined')
+    page.evaluate('localStorage.removeItem("vorota-shop")')
+    page.reload()
+
+    calls = []
+    retry_token = str(time.time()) + '.module-test'
+
+    def reply(route):
+        calls.append(route.request.post_data_json)
+        if len(calls) == 3:
+            route.abort()
+            return
+        status, result = {
+            1: (400, {'field': 'phone', 'detail': 'Проверка поля', 'retry_token': retry_token}),
+            2: (500, {'detail': 'Ошибка доставки'}),
+            4: (200, {'ok': True}),
+        }[len(calls)]
+        route.fulfill(status=status, content_type='application/json', body=json.dumps(result))
+
+    page.route('**/api/lead', reply)
+    form = page.locator('#app form.lead-form').first
+    button = form.locator('button[type=submit]')
+    button.click()
+    assert calls == []
+    form.locator('[name=name]').fill('Проверка модулей')
+    form.locator('[name=phone]').fill('+79995551234')
+    form.locator('[name=consent]').check()
+    button.click()
+    expect(form.locator('.field-error')).to_have_text('Проверка поля')
+    expect(form.locator('[name=phone]')).to_be_focused()
+    form.locator('[name=phone]').fill('+79995551234')
+    button.click()
+    expect(form.locator('.ok-msg')).to_have_text('Ошибка доставки')
+    assert calls[1]['token'] == retry_token
+    button.click()
+    expect(form.locator('.ok-msg')).to_contain_text('Нет связи с сайтом.')
+    button.click()
+    expect(form.locator('.ok-msg')).to_contain_text('Спасибо! Заявка отправлена')
+    expect(button).not_to_have_attribute('aria-disabled', 'true')
+    expect(form.locator('[name=name]')).to_have_value('')
+    page.unroute('**/api/lead', reply)
+    print('Modules: no leaked globals; delegated click priority and bubbling preserved; empty form blocked; field/retry-token, server/network errors and success UI passed.')
+
+
 def check_garage_only(page):
-    inventory = page.evaluate('PRODUCTS.map(p=>[p.id,p.cat])')
+    inventory = module_evaluate(page, 'PRODUCTS.map(p=>[p.id,p.cat])')
     assert inventory == [[i, 'garage'] for i in range(1001, 1008)] + [[1024, 'auto']] + [[i, 'parts'] for i in range(1026, 1030)]
     assert page.locator('#banner .slide').count() == 1
     assert page.locator('#banner [data-video=garage]').count() == 1
@@ -24,8 +84,8 @@ def check_garage_only(page):
         expect(page.locator('.pcard')).to_have_count(12)
     page.evaluate('''localStorage.setItem('vorota-shop',JSON.stringify({cart:{1001:2,1008:3,1024:1},fav:[1001,1008],cmp:[1024,1025]}))''')
     page.reload()
-    assert page.evaluate('({cart:S.cart,fav:S.fav,cmp:S.cmp})') == {'cart': {'1001': 2, '1024': 1}, 'fav': [1001], 'cmp': [1024]}
-    page.evaluate('S.q="несуществующий товар";location.hash="search"')
+    assert module_evaluate(page, '({cart:S.cart,fav:S.fav,cmp:S.cmp})') == {'cart': {'1001': 2, '1024': 1}, 'fav': [1001], 'cmp': [1024]}
+    module_evaluate(page, 'S.q="несуществующий товар";location.hash="search"')
     expect(page.locator('.pcard')).to_have_count(0)
     expect(page.locator('.empty')).to_contain_text('Ничего не нашлось')
     page.evaluate('localStorage.removeItem("vorota-shop")')
@@ -116,20 +176,20 @@ def check_keyboard(page):
 
 
 def check_product_choice(page):
-    product_id = page.evaluate("() => PRODUCTS.find(p => p.cat === 'garage').id")
+    product_id = module_evaluate(page, "() => PRODUCTS.find(p => p.cat === 'garage').id")
     page.goto(BASE + f'/#item-{product_id}')
     page.locator('header [data-modal=calc]').click()
     form = page.locator('#layer form.lead-form')
     assert form.locator('[name=door]').input_value() == 'Гаражные ворота'
     form.locator('[name=door]').select_option(label='Автоматика')
-    data = form.evaluate('(form) => leadPayload(form)')
+    data = module_evaluate(form, '(form) => leadPayload(form)')
     assert data['door'] == 'Автоматика'
     assert f'арт. {product_id}' in data['product']
     form.evaluate('(form) => form.reset()')
     assert form.locator('[name=door]').input_value() == 'Гаражные ворота'
     page.keyboard.press('Escape')
     page.locator('header [data-modal=call]').click()
-    data = page.locator('#layer form.lead-form').evaluate('(form) => leadPayload(form)')
+    data = module_evaluate(page.locator('#layer form.lead-form'), '(form) => leadPayload(form)')
     assert data['door'] == 'Гаражные ворота'
     page.keyboard.press('Escape')
     print('Product context: garage category preselected, reset preserves it, explicit choice wins; callback uses product category.')
@@ -156,12 +216,12 @@ def check_partnership_validation(page):
 
 
 def check_large_cart(page):
-    page.evaluate('() => { S.cart = Object.fromEntries(PRODUCTS.map(p => [p.id, 999])); save(); }')
+    module_evaluate(page, '() => { S.cart = Object.fromEntries(PRODUCTS.map(p => [p.id, 999])); save(); }')
     page.goto(BASE + '/#cart')
     form = page.locator('form.lead-form')
-    data = form.evaluate('(form) => leadPayload(form)')
+    data = module_evaluate(form, '(form) => leadPayload(form)')
     assert len(data['cart_items']) <= 2000
-    assert page.evaluate('items => PRODUCTS.every(p => items.includes(`арт. ${p.id} × 999 =`))', data['cart_items'])
+    assert module_evaluate(page, 'items => PRODUCTS.every(p => items.includes(`арт. ${p.id} × 999 =`))', data['cart_items'])
     print(f"Largest cart: all catalog items × 999 retained in {len(data['cart_items'])}/2000 characters.")
 
 
@@ -202,7 +262,7 @@ def check_city(page):
 
 
 def check_cart_details(page):
-    page.evaluate('() => { S.cart = {1001: 1, 1002: 1}; save(); }')
+    module_evaluate(page, '() => { S.cart = {1001: 1, 1002: 1}; save(); }')
     page.goto(BASE + '/#cart')
     form = page.locator('form.lead-form')
     form.locator('[name=name]').fill('Проверка заказа')
@@ -225,7 +285,7 @@ def check_cart_details(page):
         assert form.locator('[name=consent]').is_checked()
     choose_header_city(page, 'Казань')
     assert form.locator('[name=city]').input_value() == 'Уфа'
-    data = form.evaluate('(form) => leadPayload(form)')
+    data = module_evaluate(form, '(form) => leadPayload(form)')
     assert 'арт. 1001 × 2 =' in data['cart_items'] and '1002' not in data['cart_items']
     submit_form(page, form)
     print('Cart: name, phone, city override, comment, installation and consent survive quantity/removal; updated order submitted.')
@@ -240,6 +300,7 @@ def main():
         page = browser.new_page()
         page.goto(BASE)
         page.wait_for_load_state('networkidle')
+        check_module_boundaries(page)
         check_garage_only(page)
         check_phone(page)
         check_keyboard(page)

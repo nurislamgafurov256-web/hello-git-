@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 
+from browser_modules import module_evaluate
+
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -94,15 +96,15 @@ def main():
         page.on('console', lambda message: errors.append(message.text) if message.type == 'error' else None)
         page.goto(base)
         page.evaluate('document.fonts.ready')
-        page.evaluate('() => { S.cart={1001:1,1002:2,1026:3}; S.fav=[1001,1002,1026]; S.cmp=[1001,1002,1026]; S.q="ворота"; save(); }')
+        module_evaluate(page, '() => { S.cart={1001:1,1002:2,1026:3}; S.fav=[1001,1002,1026]; S.cmp=[1001,1002,1026]; S.q="ворота"; save(); }')
         for width, height in SIZES:
             size = str(width) if (width, height) != (1024, 768) else '1024x768'
             page.set_viewport_size({'width': width, 'height': height})
             for name, route in routes.items():
                 page.goto(base + '/#' + route, wait_until='load')
-                page.evaluate('() => { closeLayer(); scrollTo(0,0); }')
+                module_evaluate(page, '() => { closeLayer(); scrollTo(0,0); }')
                 if name in ('modal', 'city', 'menu'):
-                    page.evaluate('name => name === "menu" ? drawer() : openModal(name === "city" ? "city" : "calc")', name)
+                    module_evaluate(page, 'name => name === "menu" ? drawer() : openModal(name === "city" ? "city" : "calc")', name)
                 metrics = page.evaluate(METRICS)
                 if name in ('catalog', 'category') and not args.audit:
                     check_category_tabs(page)
