@@ -1,17 +1,33 @@
 import gzip
 import hashlib
+import html
 import hmac
 import re
 import runpy
 import sqlite3
 import time
 import xml.etree.ElementTree as ET
+from html.parser import HTMLParser
 from unittest.mock import AsyncMock, patch
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 from app import DOORS, EXTRA_FIELDS, create_app
+
+
+class HTMLTags(HTMLParser):
+    def __init__(self, source):
+        super().__init__()
+        self.tags = []
+        self.feed(source)
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append((tag, dict(attrs)))
+
+    def find(self, tag, **attrs):
+        return next(values for name, values in self.tags
+                    if name == tag and attrs.items() <= values.items())
 
 
 def test_entrypoint_disables_proxy_rewriting(tmp_path, monkeypatch):
@@ -171,7 +187,7 @@ def test_fresh_and_expired_tokens_can_be_retried_without_reloading(site, telegra
 def test_native_form_preserves_fields_and_redirects_after_success(site, telegram):
     client = site[0]
     page = client.get('/')
-    assert 'method="post" action="/api/lead"' in page.text
+    HTMLTags(page.text).find('form', method='post', action='/api/lead')
     assert ' autofocus' not in page.text
     form_token = re.search(r'name="token" value="([^"]+)"', page.text)[1]
     data = {**payload(), 'phone': 'неполный номер', 'consent': 'on', 'token': form_token}
@@ -181,7 +197,7 @@ def test_native_form_preserves_fields_and_redirects_after_success(site, telegram
     assert 'value="неполный номер"' in invalid.text
     assert '&lt;script&gt;&amp;</textarea>' in invalid.text
     assert '<option selected>Гаражные ворота' in invalid.text
-    assert 'name="consent" required checked' in invalid.text
+    HTMLTags(invalid.text).find('input', name='consent', required=None, checked=None)
     assert 'aria-invalid="true" aria-describedby="lead-phone-error lead-phone-hint" autofocus' in invalid.text
     assert 'id="lead-phone-error" >Укажите российский номер телефона' in invalid.text
     assert form_token in invalid.text
@@ -365,8 +381,8 @@ def test_oversized_native_post_returns_a_retryable_form(site, telegram):
     assert oversized.headers['cache-control'] == 'no-store'
     assert oversized.headers['x-frame-options'] == 'DENY'
     assert 'Заявка слишком большая.' in oversized.text
-    assert 'method="post" action="/api/lead"' in oversized.text
-    assert '<p id="form-status" role="status" tabindex="-1" autofocus>' in oversized.text
+    HTMLTags(oversized.text).find('form', method='post', action='/api/lead')
+    HTMLTags(oversized.text).find('p', id='form-status', role='status', tabindex='-1', autofocus=None)
     form_token = re.search(r'name="token" value="([^"]+)"', oversized.text)[1]
     telegram.assert_not_called()
 
@@ -386,8 +402,16 @@ def test_control_characters_rejected(site, telegram, field, value):
     telegram.assert_not_called()
 
 
+@pytest.mark.parametrize('comment', ['', '\nНачало с новой строки', '$name ${name} $$'])
+def test_template_preserves_textarea_content(site, comment):
+    response = site[0].post('/api/lead', data={**payload(), 'phone': 'ошибка', 'comment': comment})
+    assert response.status_code == 400
+    content = re.search(r'<textarea\b[^>]*>(.*?)</textarea>', response.text, re.S)[1]
+    assert content == html.escape(comment)
+
+
 def test_native_form_uses_post(site):
-    assert '<form id="lead-form" method="post" action="/api/lead"' in site[0].get('/').text
+    HTMLTags(site[0].get('/').text).find('form', id='lead-form', method='post', action='/api/lead')
 
 
 def test_lead_requires_json_content_type(site):
@@ -489,7 +513,7 @@ def test_migrates_existing_database_without_losing_leads(tmp_path, telegram):
 
 def test_owner_design_has_no_inline_scripts_or_external_resources(site):
     page = site[0].get('/').text
-    assert '<noscript>' in page and 'К основному содержанию' in page
+    assert re.search(r'<noscript\s*>', page) and 'К основному содержанию' in page
     assert '<script src="/static/app.js" defer></script>' in page
     assert '<style>' not in page and '<script>' not in page
     assert 'fonts.googleapis' not in page and 'TG_TOKEN' not in page
@@ -501,13 +525,15 @@ def test_tat_tech_branding_and_vector_assets(site):
     privacy = site[0].get('/privacy').text
     script = site[0].get('/static/app.js').text
     assert '<title>TatTech — гаражные ворота и автоматика</title>' in page
-    assert '<meta name="description" content="TatTech — каталог гаражных ворот и автоматики.' in page
-    assert '<meta property="og:site_name" content="TatTech">' in page
-    assert '<meta property="og:title" content="TatTech — гаражные ворота и автоматика">' in page
-    assert '<meta property="og:description" content="TatTech — каталог гаражных ворот и автоматики.' in page
+    tags = HTMLTags(page)
+    description = 'TatTech — каталог гаражных ворот и автоматики. Подбор, замер, расчёт стоимости и монтаж.'
+    tags.find('meta', name='description', content=description)
+    tags.find('meta', property='og:site_name', content='TatTech')
+    tags.find('meta', property='og:title', content='TatTech — гаражные ворота и автоматика')
+    tags.find('meta', property='og:description', content=description)
     assert 'aria-label="TatTech — на главную"' in page and page.count('alt="TatTech"') == 2
     assert '<title>Политика конфиденциальности — TatTech</title>' in privacy
-    assert "const BRAND='TatTech'" in script
+    assert re.search(r"const\s+BRAND\s*=\s*'TatTech';", script)
     assert 'info@название.рф' in page
     for content in (page, privacy, script):
         assert 'НАЗВАНИЕ' not in content
@@ -537,7 +563,7 @@ def test_brand_button_colors_have_accessible_contrast(site):
         linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in components]
         return sum(c * weight for c, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
     for variable in ('accent', 'accent-h'):
-        color = re.search(r'--' + variable + r':#([0-9A-Fa-f]{6})', css)[1]
+        color = re.search(r'--' + variable + r':\s*#([0-9A-Fa-f]{6})', css)[1]
         assert 1.05 / (luminance(color) + 0.05) >= 4.5
 
 
