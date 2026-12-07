@@ -426,7 +426,7 @@ def test_json_parser_recursion_error_is_bad_request(site):
     assert response.status_code == 400
 
 
-@pytest.mark.parametrize('path', ['/privacy', '/static/style.css', '/static/app.js'])
+@pytest.mark.parametrize('path', ['/privacy', '/static/style.css', '/static/services/catalog.js'])
 def test_page_assets_negotiate_compression(site, path):
     client = site[0]
     plain = client.get(path, headers={'Accept-Encoding': 'identity'})
@@ -514,7 +514,7 @@ def test_migrates_existing_database_without_losing_leads(tmp_path, telegram):
 def test_owner_design_has_no_inline_scripts_or_external_resources(site):
     page = site[0].get('/').text
     assert re.search(r'<noscript\s*>', page) and 'К основному содержанию' in page
-    assert '<script src="/static/app.js" defer></script>' in page
+    assert '<script type="module" src="/static/app.js"></script>' in page
     assert '<style>' not in page and '<script>' not in page
     assert 'fonts.googleapis' not in page and 'TG_TOKEN' not in page
     assert site[0].get('/privacy').status_code == 200
@@ -523,7 +523,7 @@ def test_owner_design_has_no_inline_scripts_or_external_resources(site):
 def test_tat_tech_branding_and_vector_assets(site):
     page = site[0].get('/').text
     privacy = site[0].get('/privacy').text
-    script = site[0].get('/static/app.js').text
+    script = site[0].get('/static/services/catalog.js').text
     assert '<title>TatTech — гаражные ворота и автоматика</title>' in page
     tags = HTMLTags(page)
     description = 'TatTech — каталог гаражных ворот и автоматики. Подбор, замер, расчёт стоимости и монтаж.'
@@ -581,7 +581,7 @@ def test_configurator_lead_uses_existing_fields(site, telegram):
 
 def test_premium_assets_are_local_and_lazy(site):
     page = site[0].get('/').text
-    script = site[0].get('/static/app.js').text
+    script = site[0].get('/static/services/gate-loader.js').text
     module = site[0].get('/static/gate3d.js')
     assert module.status_code == 200
     assert "import('/static/gate3d.js')" in script

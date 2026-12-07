@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 
 import httpx
+from browser_modules import module_evaluate
+
 from playwright.sync_api import expect, sync_playwright
 from check_hero_video import check_hero, check_glb_hero
 
@@ -49,21 +51,21 @@ def main():
         print('Configurator: GLB/Three.js loads in #config; no hero video download on direct config navigation.')
         controls = page.locator('#configControls')
         # Independent calculation from RAW checks the public estimate formula.
-        expected = page.evaluate('''() => {
+        expected = module_evaluate(page, '''() => {
           const median = xs => {xs.sort((a,b)=>a-b);const n=xs.length;return n%2?xs[(n-1)/2]:(xs[n/2-1]+xs[n/2])/2;};
           const rows=RAW.filter(r=>r[0]==="garage"), rate=median(rows.filter(r=>!r[8]).map(r=>r[5]/(r[2]*r[3]/1e6)));
           const extra=median(rows.filter(r=>r[8]).map(r=>Math.max(0,r[5]-rate*r[2]*r[3]/1e6)));
           return Math.round((rate*3*2.2+extra)/100)*100;
         }''')
-        assert page.evaluate('() => configEstimate(configuration)') == expected
-        assert expected > 0 and page.evaluate('() => median([])') == 0
+        assert module_evaluate(page, '() => configEstimate(configuration)') == expected
+        assert expected > 0 and module_evaluate(page, '() => median([])') == 0
         expect(controls.locator('[name=type]')).to_have_count(0)
         controls.locator('[name=width]').fill('4200')
         controls.locator('[name=height]').fill('2200')
         controls.locator('[name=color][value="8017"]').check()
-        automated = page.evaluate('() => configEstimate(configuration)')
+        automated = module_evaluate(page, '() => configEstimate(configuration)')
         controls.locator('[name=automation]').uncheck()
-        assert page.evaluate('() => configEstimate(configuration)') <= automated
+        assert module_evaluate(page, '() => configEstimate(configuration)') <= automated
         controls.locator('[name=automation]').check()
         controls.locator('[name=width]').fill('99000')
         controls.locator('[name=width]').press('Tab')
@@ -99,37 +101,37 @@ def main():
         assert form.locator('[name=opening_size]').input_value() == '4200×2200'
         product = form.locator('[name=product]').input_value()
         assert len(product) <= 240 and '8017' in product and 'ориентировочно от' in product
-        assert form.evaluate('(form) => leadPayload(form).product') == product
+        assert module_evaluate(form, '(form) => leadPayload(form).product') == product
         form.locator('[name=door]').select_option(label='Автоматика')
-        assert form.evaluate('(form) => !("product" in leadPayload(form))')
+        assert module_evaluate(form, '(form) => !("product" in leadPayload(form))')
         form.locator('[name=door]').select_option(label='Гаражные ворота')
         for size in ('4200 × 2200', '4200x2200', '4200 х 2200', '4 200×2 200', '4200*2200'):
             form.locator('[name=opening_size]').fill(size)
-            assert form.evaluate('(form) => leadPayload(form).product') == product, size
+            assert module_evaluate(form, '(form) => leadPayload(form).product') == product, size
         print('Equivalent dimensions: spaced ×, Latin x, Cyrillic х, grouped thousands and * retain the configuration summary.')
         for initial, equivalent, changed in (
             ('4200,5×2200', '4200.5 x 2200', '4200.6×2200'),
             ('4200.5 x 2200', '4 200,50 х 2 200,0', '4200.5×2201'),
             ('  по замеру  ', 'по замеру', 'новый замер'),
         ):
-            form.evaluate('''(form, size) => {
+            module_evaluate(form, '''(form, size) => {
               form.dataset.configOpening = normalizedOpeningSize(size) ?? size.trim();
               form.elements.opening_size.value = size;
             }''', initial)
-            assert form.evaluate('(form) => leadPayload(form).product') == product
+            assert module_evaluate(form, '(form) => leadPayload(form).product') == product
             assert form.get_attribute('data-config-opening') != 'null'
             form.locator('[name=opening_size]').fill(equivalent)
-            assert form.evaluate('(form) => leadPayload(form).product') == product
+            assert module_evaluate(form, '(form) => leadPayload(form).product') == product
             form.locator('[name=opening_size]').fill(changed)
-            assert form.evaluate('(form) => !("product" in leadPayload(form))')
+            assert module_evaluate(form, '(form) => !("product" in leadPayload(form))')
         form.evaluate('(form) => form.dataset.configOpening = "4200×2200"')
         print('Fractional dimensions: comma/dot and decimal formatting retain summary; unparseable sizes use trimmed raw equality; actual changes omit summary.')
         form.locator('[name=opening_size]').fill('')
-        assert form.evaluate('(form) => !("product" in leadPayload(form))')
+        assert module_evaluate(form, '(form) => !("product" in leadPayload(form))')
         form.locator('[name=opening_size]').fill('4200×2200')
-        assert form.evaluate('(form) => leadPayload(form).product') == product
+        assert module_evaluate(form, '(form) => leadPayload(form).product') == product
         form.locator('[name=opening_size]').fill('4300×2300')
-        assert form.evaluate('(form) => !("product" in leadPayload(form))')
+        assert module_evaluate(form, '(form) => !("product" in leadPayload(form))')
         # Existing validation: consent and name/phone still required.
         assert not form.evaluate('(form) => form.checkValidity()')
         phone = '+7999' + str(int(time.time()) % 10000000).zfill(7)

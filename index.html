@@ -17,6 +17,10 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <meta name="claude:viewport-fit-sides" content="cover" />
     <link rel="stylesheet" href="/static/style.css" />
+    <link rel="modulepreload" href="/static/services/catalog.js" />
+    <link rel="modulepreload" href="/static/services/store.js" />
+    <link rel="modulepreload" href="/static/components/hero.js" />
+    <link rel="modulepreload" href="/static/components/views/home.js" />
   </head>
   <body>
     <a class="skip-link" href="#main">К основному содержанию</a>
@@ -365,6 +369,6 @@
 
     <div id="layer"></div>
 
-    <script src="/static/app.js" defer></script>
+    <script type="module" src="/static/app.js"></script>
   </body>
 </html>
