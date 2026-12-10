@@ -318,6 +318,7 @@ export function createGate(host, initial) {
       hold = setTimeout(
         () => {
           hold = 0;
+          drawn = 0;
           if (canRender()) frame = requestAnimationFrame(tick);
         },
         ((t < 0.5 ? 0.5 : 3.75) - t) * 1000 + 1,

@@ -25,6 +25,35 @@ SOURCE = (ROOT / 'static/gate3d.js').read_text().replace('  update(initial);', '
       pose(.35);target.copy(aimTarget);direction.copy(aimDirection);render();},
     draw(angle=0,active=false,distance=1){yaw=targetYaw=angle;direction.copy(aimDirection).multiplyScalar(distance);render(active);},
     budget(ms,count){for(let i=0;i<count;i++)pipeline.observeFrame(ms);render();},
+    recoverAcrossCycles(){
+      cancelAnimationFrame(frame);clearTimeout(hold);frame=hold=0;
+      const raf=window.requestAnimationFrame,timer=window.setTimeout;
+      const renderFrame=pipeline.render,observe=pipeline.observeFrame;
+      let queued,idle,now=1000,holds=0,maxSample=0;
+      const initial=renderer.getPixelRatio();
+      for(let i=0;i<6;i++)pipeline.observeFrame(80);
+      const reduced=renderer.getPixelRatio();
+      try{
+        window.requestAnimationFrame=callback=>{queued=callback;return 0;};
+        window.setTimeout=(callback,delay)=>{idle={callback,delay};return 0;};
+        pipeline.render=()=>{};
+        pipeline.observeFrame=ms=>{maxSample=Math.max(maxSample,ms);observe.call(pipeline,ms);};
+        paused=false;manual=null;elapsed=last=drawn=0;
+        yaw=targetYaw=pitch=targetPitch=0;target.copy(aimTarget);direction.copy(aimDirection);
+        if(!automatic())throw Error('Expected automatic hero');
+        schedule();
+        for(let i=0;i<480;i++){
+          if(idle){const wait=idle;idle=null;now+=wait.delay;holds++;wait.callback();}
+          if(!queued)throw Error('Automatic cycle stopped');
+          const next=queued;queued=null;now+=34;next(now);
+        }
+        return {initial,reduced,recovered:renderer.getPixelRatio(),holds,maxSample};
+      }finally{
+        window.requestAnimationFrame=raf;window.setTimeout=timer;
+        pipeline.render=renderFrame;pipeline.observeFrame=observe;
+        paused=true;frame=hold=last=0;
+      }
+    },
     stats(){const textures=Object.values(maps).map(t=>{const gpu=renderer.properties.get(t).__webglTexture;
       if(gpu&&!handles.has(gpu))handles.set(gpu,++nextHandle);
       return [t.uuid,t.version,handles.get(gpu)];});
@@ -167,6 +196,19 @@ with sync_playwright() as p:
     assert stats()['textures'] == before['textures']
     assert page.evaluate('window.csp') == []
     context.close()
+    hero_context=browser.new_context(viewport={'width':1440,'height':1100})
+    hero_context.route('**/gate3d.js',lambda r:r.fulfill(body=SOURCE,content_type='text/javascript'))
+    hero=hero_context.new_page()
+    hero.on('pageerror',lambda e:errors.append(str(e)))
+    hero.goto(BASE)
+    hero.evaluate('async()=>{const h=await import("/static/components/hero.js");h.stopBanner();}')
+    hero_host=hero.locator('.slide.on .hero-film')
+    expect(hero_host.locator('canvas')).to_have_attribute('data-model','garage',timeout=120000)
+    recovery=hero_host.evaluate('h=>h.__textureTest.recoverAcrossCycles()')
+    print('Hero auto-cycle recovery:',recovery,flush=True)
+    assert recovery['holds']>=4 and recovery['reduced']<recovery['initial'],recovery
+    assert recovery['recovered']==recovery['initial'] and recovery['maxSample']<50,recovery
+    hero_context.close()
     failed = browser.new_context(viewport={'width':1440,'height':1000})
     failed.route('**/models/powder_roughness.jpg',lambda r:r.fulfill(body=b'broken texture',content_type='image/jpeg'))
     broken = failed.new_page()
