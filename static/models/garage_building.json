@@ -1,0 +1,19 @@
+{
+  "blender": "4.2.23 LTS",
+  "fixed_building": true,
+  "opening_maximum": [
+    6.24,
+    3.66
+  ],
+  "ceiling_height": 4.15,
+  "glb_bytes": 2692992,
+  "glb_gzip_bytes": 658641,
+  "textures": [
+    "plastered_wall_04_normal.jpg",
+    "plastered_wall_04_color.jpg",
+    "plastered_wall_04_roughness.jpg",
+    "concrete_floor_worn_001_normal.jpg",
+    "concrete_floor_worn_001_color.jpg",
+    "concrete_floor_worn_001_roughness.jpg"
+  ]
+}
