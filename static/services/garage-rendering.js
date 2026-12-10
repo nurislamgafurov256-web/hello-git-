@@ -47,6 +47,9 @@ export async function doorMaps(renderer) {
     oak: 'oak_color.jpg',
     woodNormal: 'wood_table_001_normal.jpg',
     powder: 'powder_normal.jpg',
+    paintRoughness: 'powder_roughness.jpg',
+    woodRoughness: 'wood_table_001_roughness.jpg',
+    stoneNormal: 'concrete_floor_worn_001_normal.jpg',
     exteriorLight: 'garage_exterior_irradiance.jpg',
     interiorLight: 'garage_interior_irradiance.jpg',
     exteriorAO: 'garage_exterior_ao.jpg',
@@ -60,6 +63,7 @@ export async function doorMaps(renderer) {
       const texture = await loader.loadAsync('/static/models/' + path);
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      texture.userData.externallyManaged = true;
       if (key === 'oak') texture.colorSpace = THREE.SRGBColorSpace;
       if (key === 'powder') texture.repeat.set(40, 12);
       if (key.endsWith('Light') || key.endsWith('AO')) {
@@ -107,7 +111,33 @@ export function buildingLighting(object, maps) {
       plasterSurface(material);
     }
     if (material.name.startsWith('Garage concrete')) concreteSurface(material);
+    if (material.name === 'Limestone plinth') stoneSurface(material, maps);
   }
+}
+
+export function stoneSurface(material, maps) {
+  material.normalMap = maps.stoneNormal;
+  material.normalScale.set(0.28, 0.28);
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, renderer) {
+    previous.call(this, shader, renderer);
+    shader.vertexShader = 'varying vec3 vStonePosition;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nvStonePosition = (modelMatrix * vec4(transformed,1.0)).xyz;',
+    );
+    shader.fragmentShader = 'varying vec3 vStonePosition;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      float row = floor(vStonePosition.y / 0.14);
+      vec2 cell = vec2(vStonePosition.x + mod(row,2.0)*0.21,vStonePosition.y) / vec2(0.42,0.14);
+      vec2 seam = min(fract(cell),1.0-fract(cell))*vec2(0.42,0.14);
+      float mortar = 1.0-smoothstep(0.001,0.005,min(seam.x,seam.y));
+      float variation = fract(sin(dot(floor(cell),vec2(43.1,91.7)))*13841.3);
+      diffuseColor.rgb *= mix(0.88,1.08,variation)*(1.0-mortar*0.32);`,
+    );
+  };
 }
 
 function concreteSurface(material) {
@@ -139,11 +169,19 @@ function concreteSurface(material) {
 
 export function bakedSurface(material, maps, zone) {
   material.lightMap = maps[zone + 'Light'];
-  material.lightMapIntensity = Math.PI * (zone === 'interior' ? 0.45 : 1);
+  material.lightMapIntensity = Math.PI * (zone === 'interior' ? 0.62 : 1);
   material.aoMap = maps[zone + 'AO'];
   material.aoMapIntensity = 0.38;
   material.envMapIntensity = 0.12;
   material.onBeforeCompile = (shader) => {
+    if (zone === 'interior') {
+      shader.vertexShader = 'varying float vRoomDepth;\n' + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvRoomDepth = -(modelMatrix * vec4(transformed,1.0)).z;',
+      );
+      shader.fragmentShader = 'varying float vRoomDepth;\n' + shader.fragmentShader;
+    }
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <shadowmap_pars_fragment>',
       '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
@@ -152,6 +190,11 @@ export function bakedSurface(material, maps, zone) {
       '#include <lights_fragment_end>',
       '#include <lights_fragment_end>\nreflectedLight.directDiffuse = vec3(0.0);\nreflectedLight.indirectDiffuse *= mix(0.65, 1.0, getShadowMask());',
     );
+    if (zone === 'interior')
+      shader.fragmentShader = shader.fragmentShader.replace(
+        'reflectedLight.directDiffuse = vec3(0.0);',
+        'reflectedLight.directDiffuse = vec3(0.0); reflectedLight.indirectDiffuse *= mix(1.05,0.62,smoothstep(0.25,7.0,vRoomDepth));',
+      );
   };
   material.customProgramCacheKey = () => 'garage-cycles-' + zone + material.name;
 }

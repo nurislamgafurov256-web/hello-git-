@@ -25,7 +25,7 @@ const configView = () =>
   ) +
   `
 <section class="wrap configurator">
-  <div class="config-visual"><div id="configPreview">${gateMarkup(configProduct())}</div><p class="preview-hint">Перетаскивайте модель или используйте стрелки · при недоступности 3D показан чертёж</p><p id="configDescription">${esc(configSummary())}</p></div>
+  <div class="config-visual"><div id="configPreview">${gateMarkup(configProduct())}</div><p class="preview-hint">Тяните ворота вверх/вниз или нажмите, чтобы открыть · фон — поворот · ↑/↓ — управление · при недоступности 3D показан чертёж</p><p id="configDescription">${esc(configSummary())}</p></div>
   <div class="config-panel">
     <form id="configControls" class="form" aria-label="Настройка ворот">
       <div class="config-dimensions">${['width', 'height'].map((key) => `<label>${key === 'width' ? 'Ширина' : 'Высота'}, мм<input type="number" name="${key}" min="${CONFIG_GARAGE[key][0]}" max="${CONFIG_GARAGE[key][1]}" step="100" value="${configuration[key]}" required><small data-bound="${key}">${CONFIG_GARAGE[key].join('–')} мм</small></label>`).join('')}</div>

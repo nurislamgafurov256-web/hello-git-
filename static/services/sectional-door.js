@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { bakedSurface, plasterSurface } from './garage-rendering.js';
+import { bakedSurface, plasterSurface, stoneSurface } from './garage-rendering.js';
 
 const MAX_WIDTH = 6.24;
 const MAX_HEIGHT = 3.66;
@@ -103,9 +103,12 @@ export function createDoor(config, plaster, maps, stone = plaster) {
   stone.lightMap = stone.aoMap = null;
   stone.envMapIntensity = 1;
   bakedSurface(stone, maps, 'infill');
+  stoneSurface(stone, maps);
   materials.push(plaster, stone, reveal);
-  function material(options) {
-    const value = new THREE.MeshStandardMaterial(options);
+  function material(options, physical = false) {
+    const value = physical
+      ? new THREE.MeshPhysicalMaterial(options)
+      : new THREE.MeshStandardMaterial(options);
     materials.push(value);
     return value;
   }
@@ -123,15 +126,37 @@ export function createDoor(config, plaster, maps, stone = plaster) {
     roughness: 0.31,
   });
   const oak = config.finish === 'oak';
-  const coat = material({
-    name: 'GatePowderCoat',
-    color: oak ? '#ffffff' : config.color,
-    map: oak ? maps.oak : null,
-    normalMap: oak ? maps.woodNormal : maps.powder,
-    normalScale: new THREE.Vector2(oak ? 0.22 : 0.35, oak ? 0.22 : 0.35),
-    metalness: oak ? 0.05 : 0.18,
-    roughness: oak ? 0.5 : 0.4,
-  });
+  const coat = material(
+    {
+      name: 'GatePowderCoat',
+      color: oak ? '#ffffff' : config.color,
+      map: oak ? maps.oak : null,
+      normalMap: oak ? maps.woodNormal : maps.powder,
+      normalScale: new THREE.Vector2(oak ? 0.22 : 0.35, oak ? 0.22 : 0.35),
+      metalness: oak ? 0.05 : 0.18,
+      roughness: oak ? 0.63 : 0.58,
+      roughnessMap: oak ? maps.woodRoughness : maps.paintRoughness,
+      clearcoat: oak ? 0.2 : 0.12,
+      clearcoatRoughness: oak ? 0.34 : 0.45,
+    },
+    true,
+  );
+  coat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying vec3 vPanelPosition;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\nvPanelPosition = position;',
+    );
+    shader.fragmentShader = 'varying vec3 vPanelPosition;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      float edge = 1.0-smoothstep(0.003,0.012,abs(abs(vPanelPosition.y)-${((height / count - 0.003) / 2 - 0.026).toFixed(6)}));
+      float grain = fract(sin(dot(floor(vPanelPosition.xy*280.0),vec2(127.1,311.7)))*43758.5453);
+      diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*1.12+vec3(0.018),edge*step(0.88,grain)*0.25);`,
+    );
+  };
+  coat.customProgramCacheKey = () => 'garage-panel-' + sectionHeight;
   function mesh(name, geometry, mat, parent = root) {
     const object = new THREE.Mesh(geometry, mat);
     object.name = name;
@@ -141,7 +166,7 @@ export function createDoor(config, plaster, maps, stone = plaster) {
   }
   function box(name, center, size, mat, parent = root) {
     const geometry = new THREE.BoxGeometry(...size);
-    if (mat === plaster) wallUV(geometry, center);
+    if (mat === plaster || mat === stone) wallUV(geometry, center);
     if (mat === plaster || mat === stone) {
       const uv = geometry.attributes.uv.clone();
       const p = geometry.attributes.position;
@@ -189,6 +214,14 @@ export function createDoor(config, plaster, maps, stone = plaster) {
       [0.028, height, 0.027],
       rubber,
     );
+    for (const offset of [0, 0.018]) {
+      const lip = mesh(
+        'Twin EPDM weather lip',
+        new THREE.CylinderGeometry(0.007, 0.007, height, 8),
+        rubber,
+      );
+      lip.position.set(side * (width / 2 - 0.006), height / 2, -0.41 - offset);
+    }
   }
   box(
     'WorldUV plaster infill',
@@ -287,19 +320,29 @@ export function createDoor(config, plaster, maps, stone = plaster) {
   root.add(drive);
   box(
     'Automation rail',
-    [0, height + 0.44, -(height + 1.45) / 2],
-    [0.055, 0.055, height + 0.8],
+    [0, height + 0.44, -(height + 2.65) / 2],
+    [0.055, 0.055, height + 2],
     zinc,
     drive,
   );
-  box('Automation motor', [0, height + 0.4, -height - 0.82], [0.28, 0.15, 0.42], frame, drive);
-  box(
-    'Motor courtesy light',
-    [0, height + 0.317, -height - 0.72],
-    [0.17, 0.016, 0.15],
+  box('Automation motor', [0, height + 0.4, -height - 2.1], [0.28, 0.15, 0.42], frame, drive);
+  box('Motor courtesy light', [0, height + 0.317, -height - 2], [0.17, 0.016, 0.15], zinc, drive);
+  const carriage = box(
+    'Automation carriage',
+    [0, height + 0.46, -0.6],
+    [0.12, 0.07, 0.16],
+    frame,
+    drive,
+  );
+  const arm = mesh(
+    'Automation connecting arm',
+    new THREE.CylinderGeometry(0.009, 0.009, 1, 8),
     zinc,
     drive,
   );
+  const anchor = new THREE.Vector3(),
+    vector = new THREE.Vector3(),
+    upAxis = new THREE.Vector3(0, 1, 0);
   function pose(progress) {
     let s = THREE.MathUtils.clamp(progress, 0, 1) * travel;
     for (const section of sections) {
@@ -311,6 +354,14 @@ export function createDoor(config, plaster, maps, stone = plaster) {
       s = next;
     }
     root.updateMatrixWorld(true);
+    anchor.set(0, sectionHeight / 2 - 0.04, -0.03).applyMatrix4(sections.at(-1).matrix);
+    const dy = Math.min(0.519, Math.abs(height + 0.46 - anchor.y));
+    carriage.position.set(0, height + 0.46, anchor.z - Math.sqrt(0.52 ** 2 - dy ** 2));
+    vector.subVectors(anchor, carriage.position);
+    arm.position.copy(anchor).add(carriage.position).multiplyScalar(0.5);
+    arm.scale.y = vector.length();
+    arm.quaternion.setFromUnitVectors(upAxis, vector.normalize());
+    root.updateMatrixWorld(true);
   }
   pose(0);
   return {
@@ -318,6 +369,10 @@ export function createDoor(config, plaster, maps, stone = plaster) {
     sections,
     width,
     height,
+    travel,
+    highlight(value) {
+      coat.emissive.setRGB(value ? 0.018 : 0, value ? 0.022 : 0, value ? 0.026 : 0);
+    },
     pose,
     dispose() {
       const geometries = new Set();

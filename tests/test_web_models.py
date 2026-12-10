@@ -25,7 +25,8 @@ def test_fixed_architecture_and_native_pbr_budget():
     assert metadata['blender'].startswith('4.2.')
     images = {image['uri'] for image in doc['images']}
     assert all('/' not in image and '..' not in image for image in images)
-    images |= {'oak_color.jpg', 'powder_normal.jpg', 'wood_table_001_normal.jpg'}
+    images |= {'oak_color.jpg', 'powder_normal.jpg', 'wood_table_001_normal.jpg',
+               'powder_roughness.jpg', 'wood_table_001_roughness.jpg'}
     total = len(gzip.compress(data, compresslevel=5, mtime=0))
     total += sum(len(gzip.compress((ROOT / image).read_bytes(), compresslevel=5, mtime=0)) for image in images)
     lighting = metadata['lighting']

@@ -2,6 +2,7 @@ import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { RGBELoader } from './vendor/RGBELoader.js';
 import { createDoor } from './services/sectional-door.js';
+import { architecturalDetails } from './services/garage-details.js';
 import {
   buildingLighting,
   doorMaps,
@@ -57,12 +58,16 @@ export function createGate(host, initial) {
   const canvas = renderer.domElement;
   canvas.className = 'gate-canvas';
   canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'slider');
+  canvas.setAttribute('aria-valuemin', '0');
+  canvas.setAttribute('aria-valuemax', '100');
+  canvas.setAttribute('aria-orientation', 'vertical');
   const scene = new THREE.Scene(),
     camera = new THREE.PerspectiveCamera(28.1, 1.6, 0.05, 60);
   const mobile = matchMedia('(max-width: 768px)').matches;
   const pipeline = garageRendering(renderer, scene, camera);
   const light = new THREE.DirectionalLight(0xffffff, 3);
-  light.color.setRGB(1, 0.78, 0.55, THREE.LinearSRGBColorSpace);
+  light.color.setRGB(1, 0.86, 0.7, THREE.LinearSRGBColorSpace);
   light.position.set(-7, 5.5, 5).normalize().multiplyScalar(18);
   light.castShadow = true;
   light.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
@@ -116,6 +121,7 @@ export function createGate(host, initial) {
     fps = 0,
     opening = 0,
     manual = null,
+    manualActive = false,
     paused = false;
   let hdr,
     environment,
@@ -161,14 +167,16 @@ export function createGate(host, initial) {
     scene.environment = environment.texture;
     scene.background = hdr;
     scene.environmentIntensity = 0.35;
-    scene.backgroundIntensity = 0.8;
-    scene.backgroundBlurriness = 0.12;
+    scene.backgroundIntensity = 0.65;
+    scene.backgroundBlurriness = 0.3;
     scene.environmentRotation.y = scene.backgroundRotation.y = -Math.PI / 9;
   }
   function pose(progress) {
     opening = THREE.MathUtils.clamp(progress, 0, 1);
     door?.pose(opening);
     button.textContent = opening < 0.5 ? 'Открыть ворота' : 'Закрыть ворота';
+    canvas.setAttribute('aria-valuenow', String(Math.round(opening * 100)));
+    canvas.setAttribute('aria-valuetext', `Открыто на ${Math.round(opening * 100)}%`);
   }
   function resizeModel() {
     if (!model) return;
@@ -180,6 +188,8 @@ export function createGate(host, initial) {
       config.automation,
     ]);
     if (key !== doorKey) {
+      up();
+      hovered = false;
       door?.dispose();
       let plaster, stone;
       building.traverse((object) => {
@@ -205,7 +215,7 @@ export function createGate(host, initial) {
     }
     canvas.setAttribute(
       'aria-label',
-      `Гаражные секционные ворота, ${config.width} на ${config.height} мм. Стрелки — поворот, Enter — открыть или закрыть.`,
+      `Гаражные секционные ворота, ${config.width} на ${config.height} мм. Вверх/вниз — открыть/закрыть, влево/вправо — поворот, Enter — переключить.`,
     );
   }
   function render() {
@@ -282,7 +292,7 @@ export function createGate(host, initial) {
       elapsed += delta;
       const t = elapsed % 6;
       pose(t < 0.5 ? 0 : t < 2.75 ? (t - 0.5) / 2.25 : t < 3.75 ? 1 : (6 - t) / 2.25);
-    } else if (manual !== null && !userPaused()) {
+    } else if (manual !== null && (manualActive || !userPaused()) && !drag?.door) {
       const step = delta / 2.25;
       pose(
         Math.abs(manual - opening) <= step ? manual : opening + Math.sign(manual - opening) * step,
@@ -303,7 +313,9 @@ export function createGate(host, initial) {
     } else if (
       automatic() ||
       reframing ||
-      (manual !== null && !userPaused() && Math.abs(manual - opening) > 0.00001) ||
+      (manual !== null &&
+        (manualActive || !userPaused()) &&
+        Math.abs(manual - opening) > 0.00001) ||
       orbiting
     )
       frame = requestAnimationFrame(tick);
@@ -401,6 +413,7 @@ export function createGate(host, initial) {
         buildingLighting(object, maps);
       });
       scene.add(model);
+      architecturalDetails(building, maps);
       if (!hdr) {
         const data = new RGBELoader().parse(sky);
         hdr = new THREE.DataTexture(
@@ -437,19 +450,89 @@ export function createGate(host, initial) {
   function setOpening(value) {
     if (!Number.isFinite(value)) throw new RangeError('Opening must be finite');
     manual = THREE.MathUtils.clamp(value, 0, 1);
+    manualActive = true;
     schedule();
   }
   function toggle() {
     setOpening(opening < 0.5 ? 1 : 0);
   }
+  const ray = new THREE.Raycaster(),
+    pointer = new THREE.Vector2();
+  let hovered = false;
+  function overDoor(x, y) {
+    if (!loaded || lost || !door) return false;
+    const bounds = canvas.getBoundingClientRect();
+    pointer.set(
+      ((x - bounds.left) / bounds.width) * 2 - 1,
+      1 - ((y - bounds.top) / bounds.height) * 2,
+    );
+    ray.setFromCamera(pointer, camera);
+    const hit = ray.intersectObject(model, true).find(({ object }) => {
+      for (let node = object; node; node = node.parent) if (!node.visible) return false;
+      return true;
+    });
+    for (let node = hit?.object; node; node = node.parent)
+      if (door.sections.includes(node)) return true;
+    return false;
+  }
+  function hover(value) {
+    if (hovered === value) return;
+    hovered = value;
+    door?.highlight(value);
+    canvas.style.cursor = value ? 'grab' : '';
+    render();
+  }
   function down(event) {
-    if (event.button !== 0) return;
-    drag = { x: event.clientX, y: event.clientY, yaw: targetYaw, pitch: targetPitch };
+    if (event.button !== 0 || event.isPrimary === false || drag || !loaded) return;
+    const hit = overDoor(event.clientX, event.clientY),
+      bounds = canvas.getBoundingClientRect();
+    const bottom = new THREE.Vector3(0, 0, -0.46).project(camera);
+    const top = new THREE.Vector3(0, door.travel, -0.46).project(camera);
+    drag = {
+      id: event.pointerId,
+      door: hit,
+      moved: false,
+      opening,
+      x: event.clientX,
+      y: event.clientY,
+      distance: Math.max(40, (Math.abs(top.y - bottom.y) * bounds.height) / 2),
+      yaw: targetYaw,
+      pitch: targetPitch,
+    };
+    manual = opening;
+    manualActive = true;
+    if (hit) {
+      targetYaw = yaw;
+      targetPitch = pitch;
+      canvas.style.touchAction = 'none';
+      canvas.style.cursor = 'grabbing';
+      cancelAnimationFrame(frame);
+      clearTimeout(hold);
+      frame = hold = 0;
+    }
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(event.pointerId);
   }
   function move(event) {
-    if (!drag) return;
+    if (!drag) {
+      hover(overDoor(event.clientX, event.clientY));
+      return;
+    }
+    if (event.pointerId !== drag.id) return;
+    drag.moved ||= Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > 4;
+    if (drag.door) {
+      event.preventDefault();
+      if (drag.moved) {
+        manual = THREE.MathUtils.clamp(
+          drag.opening + (drag.y - event.clientY) / drag.distance,
+          0,
+          1,
+        );
+        pose(manual);
+        render();
+      }
+      return;
+    }
     targetYaw = THREE.MathUtils.clamp(
       drag.yaw + (event.clientX - drag.x) * 0.004,
       (-Math.PI * 35) / 180,
@@ -458,8 +541,20 @@ export function createGate(host, initial) {
     targetPitch = THREE.MathUtils.clamp(drag.pitch + (event.clientY - drag.y) * 0.002, -0.12, 0.12);
     schedule();
   }
-  function up() {
+  function up(event) {
+    if (!drag || (event && event.pointerId !== drag.id)) return;
+    const click = drag.door && !drag.moved && event?.type === 'pointerup';
+    const id = drag.id;
     drag = null;
+    canvas.style.touchAction = '';
+    canvas.style.cursor = hovered ? 'grab' : '';
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    if (click) toggle();
+    else schedule();
+  }
+  function touch(event) {
+    const point = event.touches[0];
+    if (point && (drag?.door || overDoor(point.clientX, point.clientY))) event.preventDefault();
   }
   function key(event) {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -469,6 +564,10 @@ export function createGate(host, initial) {
     }
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
     event.preventDefault();
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      setOpening(opening + (event.key === 'ArrowUp' ? 0.1 : -0.1));
+      return;
+    }
     targetYaw = THREE.MathUtils.clamp(
       targetYaw + (event.key === 'ArrowLeft' ? -0.1 : event.key === 'ArrowRight' ? 0.1 : 0),
       -0.61,
@@ -484,6 +583,7 @@ export function createGate(host, initial) {
   function contextLost(event) {
     event.preventDefault();
     lost = true;
+    up();
     host.classList.remove('is-3d');
     cancelAnimationFrame(frame);
     clearTimeout(hold);
@@ -497,6 +597,12 @@ export function createGate(host, initial) {
   const handlers = [
     ['pointerdown', down],
     ['pointermove', move],
+    [
+      'pointerleave',
+      () => {
+        if (!drag) hover(false);
+      },
+    ],
     ['pointerup', up],
     ['pointercancel', up],
     ['lostpointercapture', up],
@@ -505,6 +611,7 @@ export function createGate(host, initial) {
     ['webglcontextrestored', contextRestored],
   ];
   handlers.forEach(([name, handler]) => canvas.addEventListener(name, handler));
+  canvas.addEventListener('touchstart', touch, { passive: false });
   button.addEventListener('click', toggle);
   const observer = new IntersectionObserver((entries) => {
     visible = entries[0].isIntersecting;
@@ -515,11 +622,17 @@ export function createGate(host, initial) {
   dimensions.observe(host);
   const banner = host.closest('#banner'),
     mutations = new MutationObserver(schedule);
+  const pauseButton = banner?.querySelector('.b-pause');
+  function pauseManual() {
+    manualActive = false;
+  }
+  pauseButton?.addEventListener('click', pauseManual);
   if (banner) mutations.observe(banner, { attributes: true, attributeFilter: ['class', 'hidden'] });
   document.addEventListener('visibilitychange', schedule);
   function dispose() {
     if (disposed) return;
     disposed = true;
+    up();
     ++version;
     cancelAnimationFrame(frame);
     clearTimeout(hold);
@@ -528,7 +641,9 @@ export function createGate(host, initial) {
     mutations.disconnect();
     document.removeEventListener('visibilitychange', schedule);
     handlers.forEach(([name, handler]) => canvas.removeEventListener(name, handler));
+    canvas.removeEventListener('touchstart', touch);
     button.removeEventListener('click', toggle);
+    pauseButton?.removeEventListener('click', pauseManual);
     clearModel();
     scene.environment = null;
     scene.background = null;
@@ -550,6 +665,7 @@ export function createGate(host, initial) {
     setOpening,
     setPaused(value) {
       paused = !!value;
+      manualActive = false;
       schedule();
     },
   };
