@@ -10,7 +10,7 @@ from app import create_app
 STATIC = Path(__file__).resolve().parents[1] / 'static'
 MODULES = [STATIC / 'app.js', *sorted(path for directory in ('api', 'components', 'services', 'utils')
                                   for path in (STATIC / directory).rglob('*.js'))]
-LAZY_3D = {STATIC / 'services' / name for name in ('sectional-door.js', 'garage-rendering.js', 'garage-details.js')}
+LAZY_3D = {STATIC / 'services' / name for name in ('sectional-door.js', 'garage-rendering.js', 'garage-details.js', 'garage-geometry.js')}
 
 
 @pytest.fixture

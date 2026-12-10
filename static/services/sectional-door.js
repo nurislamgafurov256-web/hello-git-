@@ -1,5 +1,10 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { bakedSurface, plasterSurface, stoneSurface } from './garage-rendering.js';
+import {
+  bakedSurface,
+  plasterSurface,
+  stoneSurface,
+  mergeStaticMeshes,
+} from './garage-rendering.js';
 
 const MAX_WIDTH = 6.24;
 const MAX_HEIGHT = 3.66;
@@ -81,36 +86,46 @@ function wallUV(geometry, center) {
   }
 }
 
-export function createDoor(config, plaster, maps, stone = plaster) {
+export function createDoor(config, plaster, maps, stone = plaster, sharedMaterials) {
   const width = THREE.MathUtils.clamp(Number(config.width) || 3000, 2000, 6000) / 1000;
   const height = THREE.MathUtils.clamp(Number(config.height) || 2200, 1800, 3500) / 1000;
   const count = Math.ceil(height / 0.61),
     sectionHeight = height / count;
   const root = new THREE.Group();
   root.name = 'AdjustableOpening';
-  const materials = [];
-  plaster = plaster.clone();
-  plaster.lightMap = plaster.aoMap = null;
-  plaster.envMapIntensity = 1;
-  plaster.customProgramCacheKey = () => 'garage-infill-plaster';
-  bakedSurface(plaster, maps, 'infill');
-  plasterSurface(plaster);
-  const reveal = plaster.clone();
-  reveal.lightMap = reveal.aoMap = null;
-  reveal.customProgramCacheKey = () => 'garage-reveal-plaster';
-  plasterSurface(reveal);
-  stone = stone.clone();
-  stone.lightMap = stone.aoMap = null;
-  stone.envMapIntensity = 1;
-  bakedSurface(stone, maps, 'infill');
-  stoneSurface(stone, maps);
-  materials.push(plaster, stone, reveal);
-  function material(options, physical = false) {
-    const value = physical
-      ? new THREE.MeshPhysicalMaterial(options)
-      : new THREE.MeshStandardMaterial(options);
-    materials.push(value);
+  const materials = sharedMaterials || new Map();
+  function cached(key, create) {
+    if (!materials.has(key)) materials.set(key, create());
+    return materials.get(key);
+  }
+  plaster = cached('plaster', () => {
+    const value = plaster.clone();
+    value.lightMap = value.aoMap = null;
+    value.envMapIntensity = 1;
+    value.customProgramCacheKey = () => 'garage-infill-plaster';
+    bakedSurface(value, maps, 'infill');
+    plasterSurface(value);
     return value;
+  });
+  const reveal = cached('reveal', () => {
+    const reveal = plaster.clone();
+    reveal.lightMap = reveal.aoMap = null;
+    reveal.customProgramCacheKey = () => 'garage-reveal-plaster';
+    plasterSurface(reveal);
+    return reveal;
+  });
+  stone = cached('stone', () => {
+    const stoneMaterial = stone.clone();
+    stoneMaterial.lightMap = stoneMaterial.aoMap = null;
+    stoneMaterial.envMapIntensity = 1;
+    bakedSurface(stoneMaterial, maps, 'infill');
+    stoneSurface(stoneMaterial, maps);
+    return stoneMaterial;
+  });
+  function material(options, physical = false) {
+    return cached(options.name, () =>
+      physical ? new THREE.MeshPhysicalMaterial(options) : new THREE.MeshStandardMaterial(options),
+    );
   }
   const rubber = material({ name: 'EPDM seals', color: '#181b1c', roughness: 0.86 });
   const frame = material({
@@ -141,22 +156,27 @@ export function createDoor(config, plaster, maps, stone = plaster) {
     },
     true,
   );
+  const panelEdge = cached('panelEdge', () => ({ value: 0 }));
+  panelEdge.value = (sectionHeight - 0.003) / 2 - 0.026;
   coat.onBeforeCompile = (shader) => {
+    shader.uniforms.panelEdge = panelEdge;
     shader.vertexShader = 'varying vec3 vPanelPosition;\n' + shader.vertexShader;
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
       '#include <begin_vertex>\nvPanelPosition = position;',
     );
-    shader.fragmentShader = 'varying vec3 vPanelPosition;\n' + shader.fragmentShader;
+    shader.fragmentShader =
+      'uniform float panelEdge;\nvarying vec3 vPanelPosition;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      float edge = 1.0-smoothstep(0.003,0.012,abs(abs(vPanelPosition.y)-${((height / count - 0.003) / 2 - 0.026).toFixed(6)}));
+      float edge = 1.0-smoothstep(0.003,0.012,abs(abs(vPanelPosition.y)-panelEdge));
       float grain = fract(sin(dot(floor(vPanelPosition.xy*280.0),vec2(127.1,311.7)))*43758.5453);
-      diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*1.12+vec3(0.018),edge*step(0.88,grain)*0.25);`,
+      float grainWeight = 1.0-smoothstep(0.5,1.5,max(fwidth(vPanelPosition.x),fwidth(vPanelPosition.y))*280.0);
+      diffuseColor.rgb = mix(diffuseColor.rgb,diffuseColor.rgb*1.12+vec3(0.018),edge*step(0.88,grain)*grainWeight*0.25);`,
     );
   };
-  coat.customProgramCacheKey = () => 'garage-panel-' + sectionHeight;
+  coat.customProgramCacheKey = () => 'garage-panel';
   function mesh(name, geometry, mat, parent = root) {
     const object = new THREE.Mesh(geometry, mat);
     object.name = name;
@@ -192,14 +212,14 @@ export function createDoor(config, plaster, maps, stone = plaster) {
     );
     box(
       'Limestone infill plinth',
-      [side * (width / 2 + 0.09 + (infillWidth - 0.09) / 2), 0.14, 0.02],
-      [infillWidth - 0.09, 0.28, 0.12],
+      [side * (width / 2 + 0.09 + (infillWidth - 0.102) / 2), 0.14, 0.02],
+      [infillWidth - 0.102, 0.28, 0.12],
       stone,
     );
     box(
       'Frame side',
-      [side * (width / 2 + 0.045), height / 2, -0.01],
-      [0.09, height + 0.13, 0.15],
+      [side * (width / 2 + 0.037), (height - 0.008) / 2, -0.01],
+      [0.09, height - 0.008, 0.15],
       frame,
     );
     box(
@@ -229,8 +249,8 @@ export function createDoor(config, plaster, maps, stone = plaster) {
     [width, MAX_HEIGHT - height, 0.34],
     plaster,
   );
-  box('Frame lintel', [0, height + 0.045, -0.01], [width + 0.18, 0.09, 0.15], frame);
-  box('Lintel reveal', [0, height + 0.008, -0.225], [width, 0.018, 0.38], reveal);
+  box('Frame lintel', [0, height + 0.037, -0.01], [width + 0.18, 0.09, 0.15], frame);
+  box('Lintel reveal', [0, height + 0.008, -0.225], [width - 0.006, 0.018, 0.38], reveal);
   box('Top brush seal', [0, height - 0.005, -0.425], [width, 0.028, 0.027], rubber);
   box('Threshold', [0, -0.006, -0.23], [width + 0.14, 0.012, 0.5], zinc);
   const travel = height + 0.02 + (Math.PI * RADIUS) / 2 + 0.14;
@@ -271,7 +291,12 @@ export function createDoor(config, plaster, maps, stone = plaster) {
   }
   const sections = [],
     geometry = panelGeometry(width + 0.012, sectionHeight);
-  const lining = material({ color: '#c2c3bc', metalness: 0.25, roughness: 0.48 });
+  const lining = material({
+    name: 'Interior liner',
+    color: '#c2c3bc',
+    metalness: 0.25,
+    roughness: 0.48,
+  });
   for (let i = 0; i < count; i++) {
     const section = new THREE.Group();
     section.name = `Moving_Section_${i}`;
@@ -279,7 +304,7 @@ export function createDoor(config, plaster, maps, stone = plaster) {
     mesh(`GateGeometry_${i}`, geometry, coat, section);
     box(
       'Interior panel liner',
-      [0, 0, -0.023],
+      [0, 0, -0.029],
       [width, sectionHeight - 0.056, 0.001],
       lining,
       section,
@@ -364,12 +389,33 @@ export function createDoor(config, plaster, maps, stone = plaster) {
     root.updateMatrixWorld(true);
   }
   pose(0);
+  mergeStaticMeshes(root, (o) => /track|guide|hanger/i.test(o.name));
+  function configure(next) {
+    const oak = next.finish === 'oak';
+    const map = oak ? maps.oak : null;
+    if (coat.map !== map) coat.needsUpdate = true;
+    coat.map = map;
+    coat.color.set(oak ? '#ffffff' : next.color);
+    coat.normalMap = oak ? maps.woodNormal : maps.powder;
+    coat.normalScale.setScalar(oak ? 0.22 : 0.35);
+    coat.roughnessMap = oak ? maps.woodRoughness : maps.paintRoughness;
+    coat.metalness = oak ? 0.05 : 0.18;
+    coat.roughness = oak ? 0.63 : 0.58;
+    coat.clearcoat = oak ? 0.2 : 0.12;
+    coat.clearcoatRoughness = oak ? 0.34 : 0.45;
+    const visible = next.automation !== false;
+    const changed = drive.visible !== visible;
+    drive.visible = visible;
+    return changed;
+  }
+  configure(config);
   return {
     root,
     sections,
     width,
     height,
     travel,
+    configure,
     highlight(value) {
       coat.emissive.setRGB(value ? 0.018 : 0, value ? 0.022 : 0, value ? 0.026 : 0);
     },
@@ -380,7 +426,7 @@ export function createDoor(config, plaster, maps, stone = plaster) {
         if (o.geometry) geometries.add(o.geometry);
       });
       geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => m.dispose());
+      if (!sharedMaterials) materials.forEach((m) => m.dispose?.());
       root.removeFromParent();
     },
   };
