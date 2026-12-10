@@ -1,0 +1,39 @@
+{
+  "blender": "4.2.23 LTS",
+  "fixed_building": true,
+  "opening_maximum": [
+    6.24,
+    3.66
+  ],
+  "ceiling_height": 4.15,
+  "glb_bytes": 7011200,
+  "glb_gzip_bytes": 1897084,
+  "textures": [
+    "plastered_wall_04_normal.jpg",
+    "plastered_wall_04_color.jpg",
+    "plastered_wall_04_roughness.jpg",
+    "concrete_floor_worn_001_normal.jpg",
+    "concrete_floor_worn_001_color.jpg",
+    "concrete_floor_worn_001_roughness.jpg"
+  ],
+  "lighting": {
+    "engine": "Cycles",
+    "samples": 32,
+    "uv_channel": 1,
+    "sun_direction": [
+      -7,
+      5.5,
+      5
+    ],
+    "sun_energy": 3,
+    "environment_intensity": 0.35,
+    "lightmaps": [
+      "garage_exterior_irradiance.jpg",
+      "garage_exterior_ao.jpg",
+      "garage_interior_irradiance.jpg",
+      "garage_interior_ao.jpg",
+      "garage_infill_irradiance.jpg",
+      "garage_infill_ao.jpg"
+    ]
+  }
+}

@@ -10,6 +10,7 @@ from app import create_app
 STATIC = Path(__file__).resolve().parents[1] / 'static'
 MODULES = [STATIC / 'app.js', *sorted(path for directory in ('api', 'components', 'services', 'utils')
                                   for path in (STATIC / directory).rglob('*.js'))]
+LAZY_3D = {STATIC / 'services' / name for name in ('sectional-door.js', 'garage-rendering.js', 'garage-details.js')}
 
 
 @pytest.fixture
@@ -50,12 +51,15 @@ def test_module_graph_is_local_acyclic_and_keeps_3d_lazy(client):
             visit(dependency, stack + (path,))
 
     visit(STATIC / 'app.js')
-    assert visited == set(MODULES)
+    assert visited == set(MODULES) - LAZY_3D
     assert STATIC / 'gate3d.js' not in visited
+    eager = visited.copy()
+    visit(STATIC / 'gate3d.js')
+    assert LAZY_3D <= visited - eager
     for path in MODULES:
         if path.parent.name != 'api':
             assert not re.search(r'\bfetch\s*\(', path.read_text()), path
     page = client.get('/')
     assert "script-src 'self'" in page.headers['content-security-policy']
     for preload in re.findall(r'<link rel="modulepreload" href="([^"]+)"', page.text):
-        assert (STATIC.parent / preload.lstrip('/')).resolve() in visited
+        assert (STATIC.parent / preload.lstrip('/')).resolve() in eager

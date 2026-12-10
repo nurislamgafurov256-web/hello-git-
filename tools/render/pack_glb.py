@@ -22,7 +22,7 @@ def pack(document, binary):
         if len(accessors) == 1 and not view.get('byteStride'):
             i, accessor = accessors[0]
             name = attributes.get(i)
-            if name in ('NORMAL', 'TEXCOORD_0') and accessor['componentType'] == 5126 and not accessor.get('byteOffset'):
+            if name in ('NORMAL', 'TEXCOORD_0', 'TEXCOORD_1') and accessor['componentType'] == 5126 and not accessor.get('byteOffset'):
                 count = accessor['count']
                 components = 3 if name == 'NORMAL' else 2
                 values = struct.unpack('<' + 'f' * (count * components), data)
