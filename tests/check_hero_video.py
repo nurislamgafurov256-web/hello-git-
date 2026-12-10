@@ -156,7 +156,7 @@ def check_glb_hero(browser, base, out):
     canvas=page.locator('.slide.on .gate-canvas')
     expect(canvas).to_have_attribute('data-model','garage',timeout=60000)
     assert not any('_loop.' in url for url in requests)
-    assert any('/models/garage.glb' in url for url in requests)
+    assert any('/models/garage_building.glb' in url for url in requests)
     assert page.locator('.slide:not(.on) canvas').count()==0
     page.wait_for_function('()=>Number(document.querySelector(".slide.on canvas").dataset.opening)>.1')
     page.locator('.b-pause').click();page.wait_for_timeout(300)
@@ -172,11 +172,15 @@ def check_glb_hero(browser, base, out):
     page.wait_for_function('()=>Number(document.querySelector(".slide.on canvas").dataset.opening)>.05')
     expect(page.locator('.slide.on canvas')).to_have_attribute('data-model','garage',timeout=60000)
     assert page.locator('#banner canvas').count()==1
+    target = 0 if float(canvas.get_attribute('data-opening')) >= .5 else 1
+    for value in (target, 1 - target):
+        page.locator('.slide.on .gate-toggle').click()
+        page.wait_for_function('(target)=>Math.abs(Number(document.querySelector(".slide.on canvas").dataset.opening)-target)<.01', arg=value)
     page.evaluate('location.hash="catalog"')
     expect(page.locator('#banner canvas')).to_have_count(0)
     assert not errors and not violations,(errors,violations)
     context.close()
-    print('Hero GLB: desktop loads only the active model, no video; arrow orbit changes pixels; Pause freezes opening; off-screen disposes the context; return resumes; single model stays bounded. Console errors: []; CSP violations: [].')
+    print('Hero GLB: fixed building; button opens and closes garage; arrow orbit changes pixels; Pause freezes opening; off-screen disposes the context; return resumes; single model stays bounded. Console errors: []; CSP violations: [].')
 
 
 if __name__ == '__main__':
