@@ -16,9 +16,11 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from export_web import join
 from pack_glb import pack
+from bake_building import bake_lighting
 
 ROOT = Path(__file__).resolve().parents[2]
 RNG = random.Random(7016)
+STONE_MESHES = {}
 
 
 def material(name, color, roughness=.7, metal=0, texture=None, output=None):
@@ -41,7 +43,7 @@ def material(name, color, roughness=.7, metal=0, texture=None, output=None):
                 node.image.colorspace_settings.name = 'Non-Color'
             if suffix == 'normal':
                 normal = nodes.new('ShaderNodeNormalMap')
-                normal.inputs['Strength'].default_value = .28
+                normal.inputs['Strength'].default_value = .8
                 links.new(node.outputs['Color'], normal.inputs['Color'])
                 links.new(normal.outputs['Normal'], shader.inputs[socket])
             else:
@@ -60,7 +62,7 @@ def box(name, center, size, mat, bevel=.012):
     obj.data.materials.append(mat)
     if bevel:
         modifier = obj.modifiers.new('Construction edge radii', 'BEVEL')
-        modifier.width, modifier.segments = bevel, 2
+        modifier.width, modifier.segments = bevel, 1
         bpy.ops.object.modifier_apply(modifier=modifier.name)
         normal = obj.modifiers.new('Weighted normals', 'WEIGHTED_NORMAL')
         bpy.ops.object.modifier_apply(modifier=normal.name)
@@ -73,6 +75,16 @@ def beam(name, start, end, width, mat):
     obj = box(name, mid, (width, direction.length, width), mat, .004)
     obj.rotation_euler = direction.to_track_quat('Z', 'Y').to_euler()
     return obj
+
+
+def paver(center, mat):
+    if mat.name not in STONE_MESHES:
+        obj = box('Driveway stone', center, (.292, .055, .192), mat, .004)
+        STONE_MESHES[mat.name] = obj.data
+        return
+    obj = bpy.data.objects.new('Driveway stone', STONE_MESHES[mat.name])
+    bpy.context.collection.objects.link(obj)
+    obj.location = (center[0], -center[2], center[1])
 
 
 def roof(name, xmin, xmax, front, back, eave, rise, mat, trim):
@@ -111,7 +123,7 @@ def window(x, y, z, w, h, mats):
     box('Limestone sill', (x, y - h / 2 - .07, z + .15), (w + .25, .09, .33), mats['stone'])
 
 
-def build(output):
+def build(output, evidence=None):
     bpy.ops.object.select_all(action='SELECT')
     bpy.ops.object.delete(use_global=False)
     mats = {
@@ -163,17 +175,28 @@ def build(output):
     for z in (-2.2, -5):
         box('Interior ceiling luminaire', (0, 4.1, z), (1.15, .05, .16), mats['lamp'])
     # A visibly inhabited room: open shelving, crates, tyres, worktop and tools.
-    for x in (-3, 0, 3):
+    for x in (-3, 2.7):
+        shelf_height = 2.5 if x < 0 else 2.05
         for xx in (x - .8, x + .8):
-            box('Shelf upright', (xx, 1.25, -7.3), (.045, 2.5, .055), mats['metal'], .003)
-        for y in (.25, .9, 1.55, 2.2):
-            box('Storage shelf', (x, y, -7.32), (1.75, .045, .66), mats['wood'])
-            for k in range(3):
-                box('Storage box', (x + (k - 1) * .51, y + .2, -7.29), (.38, .35, .43), mats['stone'] if k % 2 else mats['dark'])
+            box('Shelf upright', (xx, shelf_height / 2, -7.3), (.045, shelf_height, .055), mats['metal'], .003)
+        for y in ((.25, .9, 1.55, 2.2) if x < 0 else (.2, 1, 1.8)):
+            box('Storage shelf', (x, y, -7.32), (1.75, .045, .66), mats['wood'] if x < 0 else mats['metal'])
+            for k in range(RNG.randint(1, 3)):
+                box('Storage box', (x + (k - 1) * .51, y + .12 + .07 * (k % 2), -7.29), (.32 + RNG.random() * .12, .22 + .14 * (k % 2), .38), mats['stone'] if k % 2 else mats['dark'])
         box('Pegboard', (x, 2.9, -7.66), (1.65, .8, .04), mats['wood'])
         for k in range(6):
             beam('Hanging workshop tool', (x - .6 + k * .24, 2.65, -7.61), (x - .6 + k * .24, 3.05, -7.61), .035, mats['metal'])
     box('Workbench', (3.7, .96, -4.9), (1.45, .1, 2.3), mats['wood'])
+    cabinet = material('Workshop enamel sage', '526363', .42, .25)
+    box('Workshop cabinet carcass', (-.1, 1.05, -7.35), (1.45, 2.1, .63), mats['dark'])
+    for x in (-.45, .25):
+        box('Workshop cabinet door', (x, 1.08, -7.015), (.68, 2, .035), cabinet)
+        box('Cabinet pull', (x + .22, 1.08, -6.98), (.025, .2, .035), mats['metal'])
+    for y in (.25, .48, .71):
+        box('Workbench drawer', (3.62, y, -3.76), (1.12, .2, .045), cabinet)
+        box('Drawer pull', (3.62, y, -3.72), (.28, .022, .025), mats['metal'])
+    box('Bench vice base', (3.35, 1.07, -4.02), (.22, .12, .2), mats['dark'])
+    box('Bench vice jaws', (3.35, 1.18, -4.02), (.3, .1, .13), mats['metal'])
     for x in (3.1, 4.3):
         for z in (-4, -5.8):
             box('Workbench leg', (x, .45, z), (.07, .9, .07), mats['metal'])
@@ -197,46 +220,84 @@ def build(output):
     pavers = [material(f'Driveway batch {i}', c, .92, texture='concrete_floor_worn_001', output=output)
               for i, c in enumerate(('92938B', '999A92', 'A0A198', '95968F'))]
     box('Driveway joint bed', (0, -.08, 6), (10, .12, 12.2), mats['dark'], 0)
-    for row in range(24):
-        for col in range(13):
-            x = -4.8 + col * .8 + (row % 2) * .4
+    for row in range(60):
+        for col in range(34):
+            x = -4.9 + col * .3 + (row % 2) * .15
             if x > 4.9:
                 continue
-            box('Driveway slab', (x, -.018 + RNG.uniform(-.001, .001), .25 + row * .5), (.792, .055, .492), RNG.choice(pavers), .006)
+            paver((x, -.018 + RNG.uniform(-.001, .001), .12 + row * .2), RNG.choice(pavers))
     for side in (-1, 1):
         box('Lawn', (side * 8, -.06, 2), (5.8, .13, 18), mats['lawn'], .04)
         box('Driveway kerb', (side * 5.06, .015, 6), (.13, .15, 12), mats['stone'])
         box('Boundary fence', (side * 8.8, 1, -2.2), (.15, 2, 13), mats['wood'])
-        for j in range(14):
-            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1, location=(side * (6.2 + RNG.random() * .25), 6 - j * .8, 1))
-            obj = bpy.context.object
-            obj.name = 'Clipped evergreen hedge'
-            obj.scale = (.85, .7, .9 + RNG.random() * .2)
-            obj.data.materials.append(mats['hedge'])
-            for poly in obj.data.polygons:
-                poly.use_smooth = True
+        for batch, color in enumerate(('35452B', '465A33', '52673B')):
+            leaf_mat = material(f'Evergreen hedge {batch}', color, .78)
+            vertices, faces = [], []
+            for j in range(1200):
+                center = Vector((side * 6.15 + RNG.uniform(-.48, .48), RNG.uniform(-5, 6), RNG.uniform(.2, 1.5)))
+                axis = Vector((RNG.uniform(-1, 1), RNG.uniform(-1, 1), RNG.uniform(-.8, .8))).normalized()
+                cross = axis.cross(Vector((0, 0, 1))).normalized()
+                length, width = RNG.uniform(.05, .095), RNG.uniform(.018, .032)
+                i = len(vertices)
+                vertices.extend((center-axis*length, center+cross*width, center+axis*length,
+                                 center-cross*width, center+Vector((0, 0, .012))))
+                faces.extend((i+a, i+b, i+4) for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)))
+            mesh = bpy.data.meshes.new('Laurel leaves')
+            mesh.from_pydata(vertices, [], faces)
+            obj = bpy.data.objects.new('Individual evergreen hedge leaves', mesh)
+            bpy.context.collection.objects.link(obj)
+            obj.data.materials.append(leaf_mat)
+        vertices, faces = [], []
+        for _ in range(1800):
+            x, z = side * RNG.uniform(5.3, 9.8), RNG.uniform(-6, 10)
+            h, w = RNG.uniform(.045, .13), .017
+            i = len(vertices)
+            vertices.extend(((x-w, -z, .008), (x+w, -z, .008), (x + RNG.uniform(-.04, .04), -z + .02, h)))
+            faces.append((i, i+1, i+2))
+        mesh = bpy.data.meshes.new('Grass blades')
+        mesh.from_pydata(vertices, [], faces)
+        obj = bpy.data.objects.new('Meadow grass tufts', mesh)
+        bpy.context.collection.objects.link(obj)
+        obj.data.materials.append(mats['lawn'])
     box('Rear garden fence', (0, 1, -9), (18, 2, .1), mats['wood'])
     # Join by material to keep native export draw calls modest.
     objects = list(bpy.context.scene.objects)
     groups = {}
     for obj in objects:
-        groups.setdefault(obj.data.materials[0].name, []).append(obj)
-    for name, group in groups.items():
-        obj = join(group, 'Building_' + name)
+        inside = obj.name.startswith(('Interior', 'Garage back', 'Concrete floor', 'Shelf', 'Storage', 'Pegboard', 'Hanging', 'Workbench', 'Workshop', 'Cabinet', 'Drawer', 'Bench vice', 'Bicycle'))
+        groups.setdefault((obj.data.materials[0].name, inside), []).append(obj)
+    for (name, inside), group in groups.items():
+        obj = join(group, 'Building_' + name + ('_Interior' if inside and (name, False) in groups else ''))
+        obj['lightingZone'] = 'interior' if inside else 'exterior'
+        if inside:
+            mat = obj.data.materials[0].copy()
+            mat.name = name + '_Indoor'
+            obj.data.materials[0] = mat
+        if 'hedge' in name or 'Meadow' in name:
+            for layer in list(obj.data.uv_layers):
+                obj.data.uv_layers.remove(layer)
+            continue
         uv = obj.data.uv_layers.active or obj.data.uv_layers.new(name='WorldMetres')
+        uv.name = 'WorldMetres'
         for face in obj.data.polygons:
             axis = max(range(3), key=lambda i: abs(face.normal[i]))
             axes = ((1, 2), (0, 2), (0, 1))[axis]
             for index in face.loop_indices:
                 co = obj.data.vertices[obj.data.loops[index].vertex_index].co
                 uv.data[index].uv = (co[axes[0]], co[axes[1]])
+    bake_lighting(output, evidence)
+    export_building(output)
+
+
+def export_building(output):
     bpy.context.scene['fixedBuilding'] = True
     bpy.context.scene['openingMaximum'] = [6.24, 3.66]
     bpy.context.scene['ceilingHeight'] = 4.15
     target = output / 'garage_building.gltf'
     bpy.ops.export_scene.gltf(filepath=str(target), export_format='GLTF_SEPARATE', export_yup=True,
         export_animations=False, export_cameras=False, export_lights=False, export_extras=True,
-        export_materials='EXPORT', export_image_format='AUTO', export_keep_originals=True)
+        export_materials='EXPORT', export_image_format='AUTO', export_keep_originals=True,
+        use_selection=True)
     doc = json.loads(target.read_text())
     binary_path = output / doc['buffers'][0]['uri']
     data = pack(doc, binary_path.read_bytes())
@@ -245,7 +306,10 @@ def build(output):
     binary_path.unlink()
     meta = {'blender': bpy.app.version_string, 'fixed_building': True, 'opening_maximum': [6.24, 3.66],
             'ceiling_height': 4.15, 'glb_bytes': len(data), 'glb_gzip_bytes': len(gzip.compress(data, mtime=0)),
-            'textures': [image['uri'] for image in doc.get('images', [])]}
+            'textures': [image['uri'] for image in doc.get('images', [])],
+            'lighting': {'engine': 'Cycles', 'samples': 32, 'uv_channel': 1,
+                'sun_direction': [-7, 5.5, 5], 'sun_energy': 3, 'environment_intensity': .35,
+                'lightmaps': [f'garage_{zone}_{kind}.jpg' for zone in ('exterior', 'interior', 'infill') for kind in ('irradiance', 'ao')]}}
     (output / 'garage_building.json').write_text(json.dumps(meta, indent=2) + '\n')
     print(json.dumps(meta))
 
@@ -253,5 +317,12 @@ def build(output):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'static/models')
+    parser.add_argument('--evidence', type=Path)
+    parser.add_argument('--resume', type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
-    build(args.output.resolve())
+    if args.resume:
+        bpy.ops.wm.open_mainfile(filepath=str(args.resume))
+        bake_lighting(args.output.resolve(), args.evidence)
+        export_building(args.output.resolve())
+    else:
+        build(args.output.resolve(), args.evidence)
