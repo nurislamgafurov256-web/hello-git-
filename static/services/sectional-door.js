@@ -1,0 +1,297 @@
+import * as THREE from '../vendor/three.module.min.js';
+
+const MAX_WIDTH = 6.24;
+const MAX_HEIGHT = 3.66;
+const RADIUS = 0.32;
+const LEAF_Z = -0.46;
+
+export function trackPoint(s, height) {
+  const vertical = height + 0.02;
+  const arc = (Math.PI * RADIUS) / 2;
+  if (s <= vertical) return new THREE.Vector3(0, s, LEAF_Z);
+  if (s <= vertical + arc) {
+    const a = (s - vertical) / RADIUS;
+    return new THREE.Vector3(
+      0,
+      vertical + RADIUS * Math.sin(a),
+      LEAF_Z - RADIUS * (1 - Math.cos(a)),
+    );
+  }
+  return new THREE.Vector3(0, vertical + RADIUS, LEAF_Z - RADIUS - (s - vertical - arc));
+}
+
+function nextHinge(s, length, height) {
+  const start = trackPoint(s, height);
+  let lo = s,
+    hi = s + length * 1.6;
+  for (let i = 0; i < 28; i++) {
+    const mid = (lo + hi) / 2;
+    if (trackPoint(mid, height).distanceTo(start) < length) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}
+
+function panelGeometry(width, height) {
+  const half = (height - 0.003) / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-half + 0.026, -0.022);
+  shape.lineTo(half - 0.026, -0.022);
+  shape.lineTo(half, -0.001);
+  shape.lineTo(half, 0.001);
+  shape.lineTo(half - 0.026, 0.022);
+  for (const y of [half / 3, -half / 3]) {
+    shape.lineTo(y + 0.005, 0.022);
+    shape.lineTo(y + 0.002, 0.019);
+    shape.lineTo(y - 0.002, 0.019);
+    shape.lineTo(y - 0.005, 0.022);
+  }
+  shape.lineTo(-half + 0.026, 0.022);
+  shape.lineTo(-half, 0.001);
+  shape.lineTo(-half, -0.001);
+  shape.closePath();
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: width,
+    steps: 1,
+    bevelEnabled: false,
+  });
+  geometry.applyMatrix4(
+    new THREE.Matrix4().set(0, 0, 1, -width / 2, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1),
+  );
+  const position = geometry.attributes.position,
+    uv = geometry.attributes.uv;
+  for (let i = 0; i < position.count; i++)
+    uv.setXY(i, position.getX(i) / 3, position.getY(i) * 2.5);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function wallUV(geometry, center) {
+  const p = geometry.attributes.position,
+    n = geometry.attributes.normal,
+    uv = geometry.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) + center[0],
+      y = p.getY(i) + center[1],
+      z = p.getZ(i) + center[2];
+    if (Math.abs(n.getZ(i)) > 0.5) uv.setXY(i, x, y);
+    else if (Math.abs(n.getY(i)) > 0.5) uv.setXY(i, x, -z);
+    else uv.setXY(i, -z, y);
+  }
+}
+
+export function createDoor(config, plaster, maps, stone = plaster) {
+  const width = THREE.MathUtils.clamp(Number(config.width) || 3000, 2000, 6000) / 1000;
+  const height = THREE.MathUtils.clamp(Number(config.height) || 2200, 1800, 3500) / 1000;
+  const count = Math.ceil(height / 0.61),
+    sectionHeight = height / count;
+  const root = new THREE.Group();
+  root.name = 'AdjustableOpening';
+  const materials = [];
+  function material(options) {
+    const value = new THREE.MeshStandardMaterial(options);
+    materials.push(value);
+    return value;
+  }
+  const rubber = material({ name: 'EPDM seals', color: '#181b1c', roughness: 0.86 });
+  const frame = material({
+    name: 'Anthracite opening trim',
+    color: '#343a3e',
+    metalness: 0.45,
+    roughness: 0.4,
+  });
+  const zinc = material({
+    name: 'Galvanised tracks',
+    color: '#b4bcc0',
+    metalness: 0.8,
+    roughness: 0.31,
+  });
+  const oak = config.finish === 'oak';
+  const coat = material({
+    name: 'GatePowderCoat',
+    color: oak ? '#ffffff' : config.color,
+    map: oak ? maps.oak : null,
+    normalMap: oak ? maps.woodNormal : maps.powder,
+    normalScale: new THREE.Vector2(oak ? 0.22 : 0.35, oak ? 0.22 : 0.35),
+    metalness: oak ? 0.05 : 0.18,
+    roughness: oak ? 0.5 : 0.4,
+  });
+  function mesh(name, geometry, mat, parent = root) {
+    const object = new THREE.Mesh(geometry, mat);
+    object.name = name;
+    object.castShadow = object.receiveShadow = true;
+    parent.add(object);
+    return object;
+  }
+  function box(name, center, size, mat, parent = root) {
+    const geometry = new THREE.BoxGeometry(...size);
+    if (mat === plaster) wallUV(geometry, center);
+    const object = mesh(name, geometry, mat, parent);
+    object.position.set(...center);
+    return object;
+  }
+  const infillWidth = (MAX_WIDTH - width) / 2;
+  for (const side of [-1, 1]) {
+    box(
+      'WorldUV plaster infill',
+      [side * (width / 2 + infillWidth / 2), MAX_HEIGHT / 2, -0.17],
+      [infillWidth, MAX_HEIGHT, 0.34],
+      plaster,
+    );
+    box(
+      'Limestone infill plinth',
+      [side * (width / 2 + 0.09 + (infillWidth - 0.09) / 2), 0.14, 0.02],
+      [infillWidth - 0.09, 0.28, 0.12],
+      stone,
+    );
+    box(
+      'Frame side',
+      [side * (width / 2 + 0.045), height / 2, -0.01],
+      [0.09, height + 0.13, 0.15],
+      frame,
+    );
+    box(
+      'Jamb reveal',
+      [side * (width / 2 + 0.006), height / 2, -0.225],
+      [0.018, height, 0.38],
+      frame,
+    );
+    box(
+      'Side brush seal',
+      [side * (width / 2 - 0.002), height / 2, -0.425],
+      [0.028, height, 0.027],
+      rubber,
+    );
+  }
+  box(
+    'WorldUV plaster infill',
+    [0, (height + MAX_HEIGHT) / 2, -0.17],
+    [width, MAX_HEIGHT - height, 0.34],
+    plaster,
+  );
+  box('Frame lintel', [0, height + 0.045, -0.01], [width + 0.18, 0.09, 0.15], frame);
+  box('Lintel reveal', [0, height + 0.008, -0.225], [width, 0.018, 0.38], frame);
+  box('Top brush seal', [0, height - 0.005, -0.425], [width, 0.028, 0.027], rubber);
+  box('Threshold', [0, -0.006, -0.23], [width + 0.14, 0.012, 0.5], zinc);
+  const travel = height + 0.02 + (Math.PI * RADIUS) / 2 + 0.14;
+  const trackLength = travel + height + 0.4;
+  class Guide extends THREE.Curve {
+    constructor(x) {
+      super();
+      this.x = x;
+    }
+    getPoint(t, point = new THREE.Vector3()) {
+      point.copy(trackPoint(0.04 + t * (trackLength - 0.04), height));
+      point.x = this.x;
+      return point;
+    }
+  }
+  for (const side of [-1, 1]) {
+    for (const offset of [-0.018, 0.018])
+      mesh(
+        'Rolled guide channel',
+        new THREE.TubeGeometry(
+          new Guide(side * (width / 2 + 0.055 + offset)),
+          100,
+          0.012,
+          6,
+          false,
+        ),
+        zinc,
+      );
+    for (let y = 0.4; y < height; y += 0.7)
+      box('Track wall bracket', [side * (width / 2 + 0.08), y, -0.38], [0.1, 0.055, 0.2], zinc);
+    for (const z of [-1.25, -height - 0.65])
+      box(
+        'Ceiling track hanger',
+        [side * (width / 2 + 0.055), (height + 0.34 + 4.12) / 2, z],
+        [0.028, 4.12 - height - 0.34, 0.035],
+        zinc,
+      );
+  }
+  const sections = [],
+    geometry = panelGeometry(width + 0.012, sectionHeight);
+  for (let i = 0; i < count; i++) {
+    const section = new THREE.Group();
+    section.name = `Moving_Section_${i}`;
+    root.add(section);
+    mesh(`GateGeometry_${i}`, geometry, coat, section);
+    for (const side of [-1, 1]) {
+      const roller = mesh(
+        'Nylon roller',
+        new THREE.CylinderGeometry(0.028, 0.028, 0.025, 12),
+        rubber,
+        section,
+      );
+      roller.rotation.z = Math.PI / 2;
+      roller.position.set(side * (width / 2 + 0.055), -sectionHeight / 2 + 0.033, 0);
+      box(
+        'Section hinge plate',
+        [side * (width / 2 - 0.1), -sectionHeight / 2 + 0.045, -0.025],
+        [0.075, 0.08, 0.006],
+        zinc,
+        section,
+      );
+    }
+    if (i === 0) {
+      box(
+        'Bottom EPDM seal',
+        [0, -sectionHeight / 2 + 0.008, -0.002],
+        [width + 0.012, 0.016, 0.042],
+        rubber,
+        section,
+      );
+      box('Recessed handle', [0, 0.04, 0.026], [0.24, 0.052, 0.018], rubber, section);
+      box('Handle grip', [0, 0.042, 0.043], [0.16, 0.014, 0.02], zinc, section);
+    }
+    sections.push(section);
+  }
+  const drive = new THREE.Group();
+  drive.name = 'Automation_CeilingDrive';
+  drive.visible = config.automation !== false;
+  root.add(drive);
+  box(
+    'Automation rail',
+    [0, height + 0.44, -(height + 1.45) / 2],
+    [0.055, 0.055, height + 0.8],
+    zinc,
+    drive,
+  );
+  box('Automation motor', [0, height + 0.4, -height - 0.82], [0.28, 0.15, 0.42], frame, drive);
+  box(
+    'Motor courtesy light',
+    [0, height + 0.317, -height - 0.72],
+    [0.17, 0.016, 0.15],
+    zinc,
+    drive,
+  );
+  function pose(progress) {
+    let s = THREE.MathUtils.clamp(progress, 0, 1) * travel;
+    for (const section of sections) {
+      const next = nextHinge(s, sectionHeight, height);
+      const a = trackPoint(s, height),
+        b = trackPoint(next, height);
+      section.position.copy(a).add(b).multiplyScalar(0.5);
+      section.rotation.x = Math.atan2(b.z - a.z, b.y - a.y);
+      s = next;
+    }
+    root.updateMatrixWorld(true);
+  }
+  pose(0);
+  return {
+    root,
+    sections,
+    width,
+    height,
+    pose,
+    dispose() {
+      const geometries = new Set();
+      root.traverse((o) => {
+        if (o.geometry) geometries.add(o.geometry);
+      });
+      geometries.forEach((g) => g.dispose());
+      materials.forEach((m) => m.dispose());
+      root.removeFromParent();
+    },
+  };
+}
