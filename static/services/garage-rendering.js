@@ -3,9 +3,46 @@ import { EffectComposer } from '../vendor/EffectComposer.js';
 import { RenderPass } from '../vendor/RenderPass.js';
 import { SSAOPass } from '../vendor/SSAOPass.js';
 import { OutputPass } from '../vendor/OutputPass.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+
+export function mergeStaticMeshes(root, include = () => true) {
+  const batches = new Map();
+  for (const object of root.children) {
+    if (!object.isMesh || !include(object)) continue;
+    const key = object.material;
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(object);
+  }
+  for (const [material, objects] of batches) {
+    if (objects.length < 2) continue;
+    const parts = objects.map((object) => {
+      object.updateMatrix();
+      return object.geometry.clone().applyMatrix4(object.matrix);
+    });
+    const geometry = mergeGeometries(parts);
+    parts.forEach((part) => part.dispose());
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'Batched ' + objects[0].name;
+    mesh.castShadow = mesh.receiveShadow = true;
+    root.add(mesh);
+    for (const object of objects) {
+      object.geometry.dispose();
+      object.removeFromParent();
+    }
+  }
+}
 
 export function garageRendering(renderer, scene, camera) {
-  let composer, ao;
+  let composer,
+    ao,
+    interacting = false,
+    width = 1,
+    height = 1,
+    sizedDpr = renderer.getPixelRatio(),
+    slow = 0,
+    fast = 0;
+  const maxDpr = Math.min(devicePixelRatio || 1, 1.5);
   function create() {
     composer = new EffectComposer(renderer);
     composer.renderTarget1.samples = composer.renderTarget2.samples = 4;
@@ -23,19 +60,54 @@ export function garageRendering(renderer, scene, camera) {
     composer = ao = null;
   }
   return {
-    resize(width, height) {
+    resize(w, h) {
       const mobile = matchMedia('(max-width: 768px)').matches;
+      let created = false;
       if (mobile && composer) dispose();
-      else if (!mobile && !composer) create();
-      composer?.setSize(width, height);
-      if (ao) ao.setSize(Math.ceil(width * 0.75), Math.ceil(height * 0.75));
+      else if (!mobile && !composer) {
+        create();
+        created = true;
+      }
+      if (created || w !== width || h !== height || sizedDpr !== renderer.getPixelRatio())
+        this.size(w, h);
+    },
+    size(w, h) {
+      width = w;
+      height = h;
+      sizedDpr = renderer.getPixelRatio();
+      composer?.setPixelRatio(renderer.getPixelRatio());
+      composer?.setSize(w, h);
+      if (ao)
+        ao.setSize(
+          Math.ceil(w * renderer.getPixelRatio() * 0.75),
+          Math.ceil(h * renderer.getPixelRatio() * 0.75),
+        );
+    },
+    interact(value) {
+      interacting = value;
+    },
+    observeFrame(ms) {
+      slow = ms > 50 ? slow + 1 : 0;
+      fast = ms < 38 ? fast + 1 : 0;
+      const current = renderer.getPixelRatio();
+      const next =
+        slow >= 6
+          ? Math.max(0.75, current - 0.25)
+          : fast >= 120
+            ? Math.min(maxDpr, current + 0.125)
+            : current;
+      if (next === current) return;
+      slow = fast = 0;
+      renderer.setPixelRatio(next);
+      renderer.setSize(width, height, false);
+      this.size(width, height);
     },
     render() {
-      if (composer) composer.render();
+      if (composer && !interacting) composer.render();
       else renderer.render(scene, camera);
     },
     get quality() {
-      return composer ? 'ambient-occlusion' : 'light';
+      return composer && !interacting ? 'ambient-occlusion' : 'light';
     },
     dispose,
   };
@@ -62,6 +134,8 @@ export async function doorMaps(renderer) {
     Object.entries(paths).map(async ([key, path]) => {
       const texture = await loader.loadAsync('/static/models/' + path);
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.generateMipmaps = true;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
       texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       texture.userData.externallyManaged = true;
       if (key === 'oak') texture.colorSpace = THREE.SRGBColorSpace;
@@ -133,7 +207,8 @@ export function stoneSurface(material, maps) {
       float row = floor(vStonePosition.y / 0.14);
       vec2 cell = vec2(vStonePosition.x + mod(row,2.0)*0.21,vStonePosition.y) / vec2(0.42,0.14);
       vec2 seam = min(fract(cell),1.0-fract(cell))*vec2(0.42,0.14);
-      float mortar = 1.0-smoothstep(0.001,0.005,min(seam.x,seam.y));
+      float seamWidth = max(fwidth(seam.x),fwidth(seam.y));
+      float mortar = 1.0-smoothstep(0.001-seamWidth,0.005+seamWidth,min(seam.x,seam.y));
       float variation = fract(sin(dot(floor(cell),vec2(43.1,91.7)))*13841.3);
       diffuseColor.rgb *= mix(0.88,1.08,variation)*(1.0-mortar*0.32);`,
     );

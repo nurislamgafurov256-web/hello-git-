@@ -3,6 +3,7 @@ import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { RGBELoader } from './vendor/RGBELoader.js';
 import { createDoor } from './services/sectional-door.js';
 import { architecturalDetails } from './services/garage-details.js';
+import { removeCoplanarFaces } from './services/garage-geometry.js';
 import {
   buildingLighting,
   doorMaps,
@@ -53,6 +54,8 @@ export function createGate(host, initial) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.info.autoReset = false;
   const canvas = renderer.domElement;
@@ -63,7 +66,7 @@ export function createGate(host, initial) {
   canvas.setAttribute('aria-valuemax', '100');
   canvas.setAttribute('aria-orientation', 'vertical');
   const scene = new THREE.Scene(),
-    camera = new THREE.PerspectiveCamera(28.1, 1.6, 0.05, 60);
+    camera = new THREE.PerspectiveCamera(28.1, 1.6, 0.25, 45);
   const mobile = matchMedia('(max-width: 768px)').matches;
   const pipeline = garageRendering(renderer, scene, camera);
   const light = new THREE.DirectionalLight(0xffffff, 3);
@@ -91,7 +94,7 @@ export function createGate(host, initial) {
     new THREE.ShadowMaterial({ opacity: 0.22 }),
   );
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.008;
+  shadow.position.y = -0.025;
   shadow.receiveShadow = true;
   scene.add(shadow);
   const button = document.createElement('button');
@@ -99,6 +102,7 @@ export function createGate(host, initial) {
   button.className = 'gate-toggle';
   button.textContent = 'Открыть ворота';
   host.append(canvas, button);
+  const doorMaterials = new Map();
   let config,
     model,
     building,
@@ -110,6 +114,7 @@ export function createGate(host, initial) {
     disposed = false,
     lost = false,
     visible = false,
+    warming = false,
     loaded = false;
   let frame = 0,
     hold = 0,
@@ -172,6 +177,7 @@ export function createGate(host, initial) {
     scene.environmentRotation.y = scene.backgroundRotation.y = -Math.PI / 9;
   }
   function pose(progress) {
+    if (opening !== progress) renderer.shadowMap.needsUpdate = true;
     opening = THREE.MathUtils.clamp(progress, 0, 1);
     door?.pose(opening);
     button.textContent = opening < 0.5 ? 'Открыть ворота' : 'Закрыть ворота';
@@ -180,15 +186,10 @@ export function createGate(host, initial) {
   }
   function resizeModel() {
     if (!model) return;
-    const key = JSON.stringify([
-      config.width,
-      config.height,
-      config.color,
-      config.finish,
-      config.automation,
-    ]);
+    const key = JSON.stringify([config.width, config.height]);
     if (key !== doorKey) {
       up();
+      door?.highlight(false);
       hovered = false;
       door?.dispose();
       let plaster, stone;
@@ -198,8 +199,9 @@ export function createGate(host, initial) {
           else if (material.name === 'Limestone plinth') stone = material;
       });
       if (!plaster) throw new Error('Building requires FacadePlaster');
-      door = createDoor(config, plaster, maps, stone);
+      door = createDoor(config, plaster, maps, stone, doorMaterials);
       model.add(door.root);
+      renderer.shadowMap.needsUpdate = true;
       door.pose(opening);
       doorKey = key;
       aimTarget.set(0, door.height / 2 + 0.65, -0.45);
@@ -213,13 +215,14 @@ export function createGate(host, initial) {
         direction.copy(aimDirection);
       }
     }
+    if (door.configure(config)) renderer.shadowMap.needsUpdate = true;
     canvas.setAttribute(
       'aria-label',
       `Гаражные секционные ворота, ${config.width} на ${config.height} мм. Вверх/вниз — открыть/закрыть, влево/вправо — поворот, Enter — переключить.`,
     );
   }
-  function render() {
-    if (!canRender()) return;
+  function render(moving = false) {
+    if (disposed || lost || (!warming && !canRender())) return;
     const offset = direction.clone();
     offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     offset.y += Math.sin(pitch) * offset.length();
@@ -228,8 +231,12 @@ export function createGate(host, initial) {
     camera.position.y = Math.max(0.75, camera.position.y);
     camera.lookAt(target);
     renderer.info.reset();
+    pipeline.interact(
+      moving || !!drag || Math.abs(targetYaw - yaw) + Math.abs(targetPitch - pitch) > 0.0001,
+    );
     const start = performance.now();
     pipeline.render();
+    if (warming) return;
     cpuMs = cpuMs ? cpuMs * 0.9 + (performance.now() - start) * 0.1 : performance.now() - start;
     host.classList.add('is-3d');
     host.removeAttribute('aria-busy');
@@ -259,6 +266,7 @@ export function createGate(host, initial) {
       light.shadow.map?.dispose();
       light.shadow.map = null;
       light.shadow.mapSize.set(shadowSize, shadowSize);
+      renderer.shadowMap.needsUpdate = true;
     }
     pipeline.resize(w, h);
     camera.aspect = w / h;
@@ -274,6 +282,7 @@ export function createGate(host, initial) {
       return;
     }
     const delta = last ? Math.min((now - last) / 1000, 6) : 0;
+    if (last && drawn) pipeline.observeFrame(now - drawn);
     last = now;
     const previousOpening = opening,
       previousYaw = yaw,
@@ -299,13 +308,17 @@ export function createGate(host, initial) {
       );
     }
     const orbiting = Math.abs(targetYaw - yaw) + Math.abs(targetPitch - pitch) > 0.0001;
-    if (opening !== previousOpening || yaw !== previousYaw || pitch !== previousPitch || reframing)
-      render();
     const t = elapsed % 6;
+    const openingMoving = automatic()
+      ? (t >= 0.5 && t < 2.75) || t >= 3.75
+      : manual !== null && (manualActive || !userPaused()) && Math.abs(manual - opening) > 0.00001;
+    if (opening !== previousOpening || yaw !== previousYaw || pitch !== previousPitch || reframing)
+      render(openingMoving || orbiting || reframing);
     if (automatic() && !orbiting && !reframing && (t < 0.5 || (t >= 2.75 && t < 3.75))) {
       hold = setTimeout(
         () => {
           hold = 0;
+          drawn = 0;
           if (canRender()) frame = requestAnimationFrame(tick);
         },
         ((t < 0.5 ? 0.5 : 3.75) - t) * 1000 + 1,
@@ -330,9 +343,13 @@ export function createGate(host, initial) {
   }
   function clearModel() {
     loaded = false;
+    warming = false;
     host.classList.remove('is-3d');
     disposeReflection?.();
     disposeReflection = null;
+    door?.dispose();
+    doorMaterials.forEach((material) => material.dispose?.());
+    doorMaterials.clear();
     if (model) {
       scene.remove(model);
       release(model);
@@ -359,23 +376,27 @@ export function createGate(host, initial) {
     host.setAttribute('aria-busy', 'true');
     let pendingModel;
     try {
-      const [buffer, sky] = await Promise.all([
-        resource('/static/models/garage_building.glb'),
+      const results = await Promise.allSettled([
+        resource('/static/models/garage_building.glb').then((buffer) =>
+          new GLTFLoader().parseAsync(buffer.slice(0), '/static/models/'),
+        ),
         resource('/static/models/kloppenheim_06_1k.hdr'),
+        doorMaps(renderer),
       ]);
-      if (disposed || current !== version) return;
-      const gltf = await new GLTFLoader().parseAsync(buffer.slice(0), '/static/models/');
+      const gltf = results[0].status === 'fulfilled' ? results[0].value : null;
+      const loadedMaps = results[2].status === 'fulfilled' ? results[2].value : null;
+      if (
+        disposed ||
+        current !== version ||
+        results.some((result) => result.status === 'rejected')
+      ) {
+        release(gltf?.scene);
+        Object.values(loadedMaps || {}).forEach((texture) => texture.dispose());
+        if (!disposed && current === version) throw new Error('Garage assets unavailable');
+        return;
+      }
+      const sky = results[1].value;
       pendingModel = gltf.scene;
-      if (disposed || current !== version) {
-        release(gltf.scene);
-        return;
-      }
-      const loadedMaps = await doorMaps(renderer);
-      if (disposed || current !== version) {
-        release(gltf.scene);
-        Object.values(loadedMaps).forEach((texture) => texture.dispose());
-        return;
-      }
       maps = loadedMaps;
       building = gltf.scene;
       building.name = 'FixedBuilding';
@@ -384,6 +405,13 @@ export function createGate(host, initial) {
       pendingModel = null;
       model.traverse((object) => {
         if (!object.isMesh) return;
+        if (object.material?.name === 'FacadePlaster') {
+          const geometry = removeCoplanarFaces(object.geometry);
+          if (geometry !== object.geometry) {
+            object.geometry.dispose();
+            object.geometry = geometry;
+          }
+        }
         const contact = []
           .concat(object.material || [])
           .some((mat) => mat.name.startsWith('ContactOcclusion'));
@@ -391,13 +419,19 @@ export function createGate(host, initial) {
           for (const mat of [].concat(object.material)) {
             mat.depthWrite = false;
             mat.side = THREE.DoubleSide;
+            mat.polygonOffset = true;
+            mat.polygonOffsetFactor = -1;
+            mat.polygonOffsetUnits = -1;
           }
         object.castShadow = !contact;
         object.receiveShadow = !contact;
         for (const mat of [].concat(object.material || [])) {
           Object.values(mat).forEach((value) => {
-            if (value?.isTexture)
+            if (value?.isTexture) {
               value.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+              value.generateMipmaps = true;
+              value.minFilter = THREE.LinearMipmapLinearFilter;
+            }
           });
           if (mat.name === 'FacadePlaster') mat.color.set('#d5d1c6');
           if (mat.name.startsWith('Driveway batch')) {
@@ -433,9 +467,24 @@ export function createGate(host, initial) {
       fitSunShadow(light, building);
       disposeReflection = interiorReflection(renderer, scene, building);
       pose(0);
-      loaded = true;
       resizeModel();
       pose(0);
+      const textures = new Set(Object.values(maps));
+      model.traverse((o) => {
+        for (const material of [].concat(o.material || []))
+          for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
+      });
+      textures.forEach((texture) => renderer.initTexture(texture));
+      loaded = true;
+      warming = true;
+      for (const finish of ['paint', 'oak']) {
+        door.configure({ ...config, finish });
+        render(false);
+        render(true);
+      }
+      door.configure(config);
+      if (disposed || current !== version) return;
+      warming = false;
       resize();
       schedule();
     } catch {
@@ -549,6 +598,7 @@ export function createGate(host, initial) {
     canvas.style.touchAction = '';
     canvas.style.cursor = hovered ? 'grab' : '';
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    render();
     if (click) toggle();
     else schedule();
   }
@@ -590,6 +640,7 @@ export function createGate(host, initial) {
   }
   function contextRestored() {
     lost = false;
+    renderer.shadowMap.needsUpdate = true;
     illuminate();
     resize();
     schedule();

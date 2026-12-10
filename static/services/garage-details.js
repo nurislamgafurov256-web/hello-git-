@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { mergeStaticMeshes } from './garage-rendering.js';
 
 export function architecturalDetails(building, maps) {
   const group = new THREE.Group();
@@ -66,4 +67,5 @@ export function architecturalDetails(building, maps) {
     board.position.set(x, 4.24 + 0.75 * (1 - Math.abs(x) / 5.12), 0.15);
     board.rotation.z = (x < 0 ? 1 : -1) * Math.atan2(0.75, 5.12);
   }
+  mergeStaticMeshes(group);
 }

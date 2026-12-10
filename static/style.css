@@ -2156,6 +2156,8 @@ footer {
   height: auto;
 }
 .gate-canvas {
+  opacity: 0;
+  pointer-events: none;
   position: absolute;
   inset: 0;
   display: block;
@@ -2166,6 +2168,11 @@ footer {
 }
 .gate-canvas:active {
   cursor: grabbing;
+}
+.gate-preview.is-3d .gate-canvas,
+.hero-film.is-3d .gate-canvas {
+  opacity: 1;
+  pointer-events: auto;
 }
 .gate-preview.is-3d .gate-fallback {
   display: none;
