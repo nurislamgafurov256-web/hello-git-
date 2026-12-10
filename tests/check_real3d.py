@@ -8,11 +8,14 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = Path('/home/ubuntu/appdata/garage3d-v2')
+OUT = Path(os.getenv('GARAGE_CAPTURE_DIR', '/home/ubuntu/appdata/garage3d-v2'))
 BASE = os.getenv('FRONTEND_URL', 'http://127.0.0.1:8094')
 SOURCE = (ROOT / 'static/gate3d.js').read_text().replace('  update(initial);', '''
   host.__gateTest = { renderer, requestOpening:setOpening, get model(){return model;},
     camera(){return {difference:target.distanceTo(aimTarget)+direction.distanceTo(aimDirection)};},
+    shadow(){const b=new THREE.Box3().setFromObject(building),a=[];
+      for(const x of[b.min.x,b.max.x])for(const y of[b.min.y,b.max.y])for(const z of[b.min.z,b.max.z])
+        a.push(new THREE.Vector3(x,y,z).project(light.shadow.camera).toArray());return a;},
     animate(){paused=false;manual=null;schedule();},
     freeze(p,draw=false){paused=true;manual=null;pose(p);target.copy(aimTarget);direction.copy(aimDirection);if(draw)render();},
     inspect(){model.updateMatrixWorld(true);let finite=true,parts=[],leaf=new THREE.Box3(),solids=[];
@@ -63,6 +66,20 @@ def main():
             page.add_init_script('document.addEventListener("securitypolicyviolation",e=>reportCSP(e.violatedDirective))')
             page.goto(BASE + '/#config')
             canvas = loaded(page)
+            baked = page.locator('#configPreview .gate-preview').evaluate('''h=>{
+              let items=[];h.__gateTest.model.traverse(o=>{
+                if(o.isMesh&&o.userData.lightingZone&&o.geometry.attributes.uv1)for(const m of [].concat(o.material||[]))
+                  items.push({zone:o.userData.lightingZone,light:!!m.lightMap,ao:!!m.aoMap,
+                    channel:m.lightMap?.channel,flip:m.lightMap?.flipY});});return items;}''')
+            assert len(baked) >= 10 and {x['zone'] for x in baked} == {'exterior', 'interior'}, baked
+            assert all(x['light'] and x['ao'] and x['channel'] == 1 and not x['flip'] for x in baked)
+            corners = page.locator('#configPreview .gate-preview').evaluate('h=>h.__gateTest.shadow()')
+            assert len(corners) == 8 and all(abs(v) <= 1.001 for p in corners for v in p), corners
+            infill = page.locator('#configPreview .gate-preview').evaluate('''h=>{
+              const wall=h.__gateTest.model.getObjectByName('WorldUV plaster infill');
+              return {light:!!wall.material.lightMap,ao:!!wall.material.aoMap,uv:!!wall.geometry.attributes.uv1};}''')
+            assert all(infill.values()), infill
+            print(f'Shadows {viewport}: all 8 building bbox corners inside sun frustum; infill uses matching projected irradiance/AO.')
             expect(page.locator('#configControls [name=type]')).to_have_count(0)
             host = page.locator('#configPreview .gate-preview')
             for width, height in ((2000, 1800), (2500, 2000), (4000, 2500), (6000, 3500)):
@@ -135,6 +152,7 @@ def main():
             expect(page.locator('#configPreview .gate-fallback')).to_be_hidden(timeout=60000)
             print(f'GLB {viewport}: 4 sizes; leaf width/height within 1%; building bbox IDENTICAL; coverage gaps <=5 mm; 101 poses clear floor, ceiling, lintel and back wall.')
             print(f'Rendering {viewport}: RAL/oak and automation; DPR <=1.5; desktop AO/mobile light; static scene stops; context restoration passed.')
+            print(f'Cycles {viewport}: exterior/interior irradiance and AO bound to UV1, including mobile without SSAO.')
             context.close()
         context = browser.new_context(viewport={'width': 390, 'height': 1850})
         instrument(context)
@@ -161,15 +179,29 @@ def main():
             expect(page.locator('#configPreview .gate-fallback')).to_be_visible()
             context.close()
         print('Empty/malformed GLB: SVG fallback remains visible; failed loads do not claim readiness.')
+        for filename in ('oak_color.jpg', 'garage_exterior_irradiance.jpg'):
+            context = browser.new_context(viewport={'width': 390, 'height': 1400})
+            page = context.new_page()
+            page.route('**/models/' + filename, lambda route: route.fulfill(status=200, content_type='image/jpeg', body=b'invalid image'))
+            page.goto(BASE + '/#config')
+            expect(page.locator('#configPreview .gate-preview')).to_have_attribute('data-fallback', 'true', timeout=60000)
+            expect(page.locator('#configPreview .gate-fallback')).to_be_visible()
+            expect(page.locator('#configPreview .gate-preview.is-3d')).to_have_count(0)
+            context.close()
+        print('Malformed surface/lightmap textures: SVG fallback remains visible; partial texture loads are released.')
         context = browser.new_context(viewport={'width': 390, 'height': 1400})
         page = context.new_page()
-        page.route('**/models/oak_color.jpg', lambda route: route.fulfill(status=200, content_type='image/jpeg', body=b'invalid image'))
+        broken = (ROOT / 'static/services/garage-rendering.js').read_text().replace(
+            'const environment = generator.fromCubemap(cube.texture);',
+            "const environment = (()=>{throw new Error('reflection failure')})();").replace(
+            'cube.dispose();', "cube.dispose();document.documentElement.dataset.probeDisposed='true';")
+        page.route('**/services/garage-rendering.js', lambda route: route.fulfill(body=broken, content_type='text/javascript'))
         page.goto(BASE + '/#config')
         expect(page.locator('#configPreview .gate-preview')).to_have_attribute('data-fallback', 'true', timeout=60000)
         expect(page.locator('#configPreview .gate-fallback')).to_be_visible()
-        expect(page.locator('#configPreview .gate-preview.is-3d')).to_have_count(0)
+        expect(page.locator('html')).to_have_attribute('data-probe-disposed', 'true')
         context.close()
-        print('Malformed surface texture: SVG fallback remains visible; partial texture loads are released.')
+        print('Reflection failure: SVG fallback remains visible; temporary probe targets are disposed in finally.')
         browser.close()
     print('Console errors:', errors)
     print('CSP violations:', violations)

@@ -28,7 +28,18 @@ def test_fixed_architecture_and_native_pbr_budget():
     images |= {'oak_color.jpg', 'powder_normal.jpg', 'wood_table_001_normal.jpg'}
     total = len(gzip.compress(data, compresslevel=5, mtime=0))
     total += sum(len(gzip.compress((ROOT / image).read_bytes(), compresslevel=5, mtime=0)) for image in images)
-    assert total <= 3_000_000, total
+    lighting = metadata['lighting']
+    assert lighting['engine'] == 'Cycles' and lighting['uv_channel'] == 1
+    for path in lighting['lightmaps']:
+        assert '/' not in path and '..' not in path
+        total += len(gzip.compress((ROOT / path).read_bytes(), compresslevel=5, mtime=0))
+    assert total <= 3_500_000, total
+    assert any('TEXCOORD_1' in primitive['attributes'] for mesh in doc['meshes'] for primitive in mesh['primitives'])
+    for mesh in doc['meshes']:
+        for primitive in mesh['primitives']:
+            if 'TEXCOORD_1' in primitive['attributes']:
+                uv = doc['accessors'][primitive['attributes']['TEXCOORD_1']]
+                assert uv['componentType'] == 5123 and uv['normalized']
     assert any(mat['name'] == 'FacadePlaster' and 'normalTexture' in mat for mat in doc['materials'])
     assert all(mat.get('name') != 'BakedStaticSet' for mat in doc['materials'])
 

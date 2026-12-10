@@ -47,6 +47,12 @@ export async function doorMaps(renderer) {
     oak: 'oak_color.jpg',
     woodNormal: 'wood_table_001_normal.jpg',
     powder: 'powder_normal.jpg',
+    exteriorLight: 'garage_exterior_irradiance.jpg',
+    interiorLight: 'garage_interior_irradiance.jpg',
+    exteriorAO: 'garage_exterior_ao.jpg',
+    interiorAO: 'garage_interior_ao.jpg',
+    infillLight: 'garage_infill_irradiance.jpg',
+    infillAO: 'garage_infill_ao.jpg',
   };
   const maps = {};
   const results = await Promise.allSettled(
@@ -56,6 +62,12 @@ export async function doorMaps(renderer) {
       texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
       if (key === 'oak') texture.colorSpace = THREE.SRGBColorSpace;
       if (key === 'powder') texture.repeat.set(40, 12);
+      if (key.endsWith('Light') || key.endsWith('AO')) {
+        texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+        texture.flipY = false;
+        texture.channel = 1;
+        texture.userData.externallyManaged = true;
+      }
       maps[key] = texture;
     }),
   );
@@ -67,7 +79,118 @@ export async function doorMaps(renderer) {
   return maps;
 }
 
+export function plasterSurface(material) {
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, renderer) {
+    previous.call(this, shader, renderer);
+    shader.vertexShader = 'varying vec3 vGaragePosition;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nvGaragePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+    );
+    shader.fragmentShader = 'varying vec3 vGaragePosition;\n' + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      '#include <color_fragment>\ndiffuseColor.rgb *= mix(vec3(0.76, 0.74, 0.69), vec3(1.0), smoothstep(0.22, 1.05, vGaragePosition.y));',
+    );
+  };
+}
+
+export function buildingLighting(object, maps) {
+  const zone = object.userData.lightingZone;
+  for (const material of [].concat(object.material || [])) {
+    if (zone && object.geometry.attributes.uv1) {
+      bakedSurface(material, maps, zone);
+    }
+    if (material.name === 'FacadePlaster') {
+      material.normalScale.set(0.8, 0.8);
+      plasterSurface(material);
+    }
+    if (material.name.startsWith('Garage concrete')) concreteSurface(material);
+  }
+}
+
+function concreteSurface(material) {
+  const previous = material.onBeforeCompile;
+  material.onBeforeCompile = function (shader, renderer) {
+    previous.call(this, shader, renderer);
+    shader.vertexShader = 'varying vec3 vConcretePosition;\n' + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nvConcretePosition = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+    );
+    shader.fragmentShader =
+      `varying vec3 vConcretePosition;
+      float floorHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float floorNoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(floorHash(i), floorHash(i + vec2(1, 0)), f.x),
+          mix(floorHash(i + vec2(0, 1)), floorHash(i + vec2(1, 1)), f.x), f.y);
+      }\n` + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+       vec2 floorPoint = vConcretePosition.xz;
+       float stain = smoothstep(0.52, 0.82, floorNoise(floorPoint * 1.3) * 0.7 + floorNoise(floorPoint * 4.0) * 0.3);
+       diffuseColor.rgb *= 1.0 - stain * 0.38;`,
+    );
+  };
+}
+
+export function bakedSurface(material, maps, zone) {
+  material.lightMap = maps[zone + 'Light'];
+  material.lightMapIntensity = Math.PI * (zone === 'interior' ? 0.45 : 1);
+  material.aoMap = maps[zone + 'AO'];
+  material.aoMapIntensity = 0.38;
+  material.envMapIntensity = 0.12;
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <shadowmap_pars_fragment>',
+      '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>',
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <lights_fragment_end>',
+      '#include <lights_fragment_end>\nreflectedLight.directDiffuse = vec3(0.0);\nreflectedLight.indirectDiffuse *= mix(0.65, 1.0, getShadowMask());',
+    );
+  };
+  material.customProgramCacheKey = () => 'garage-cycles-' + zone + material.name;
+}
+
+export function interiorReflection(renderer, scene, building) {
+  const floors = [];
+  building.traverse((object) => {
+    if (object.isMesh && object.material.name.startsWith('Garage concrete')) floors.push(object);
+  });
+  const cube = new THREE.WebGLCubeRenderTarget(
+    matchMedia('(max-width: 768px)').matches ? 64 : 128,
+    {
+      type: THREE.HalfFloatType,
+    },
+  );
+  const camera = new THREE.CubeCamera(0.1, 30, cube);
+  const generator = new THREE.PMREMGenerator(renderer);
+  camera.position.set(0, 0.35, -3.4);
+  floors.forEach((floor) => (floor.visible = false));
+  try {
+    camera.update(renderer, scene);
+    const environment = generator.fromCubemap(cube.texture);
+    environment.texture.userData.externallyManaged = true;
+    floors.forEach((floor) => {
+      floor.material.envMap = environment.texture;
+      floor.material.envMapIntensity = 0.7;
+      floor.material.needsUpdate = true;
+    });
+    return () => environment.dispose();
+  } finally {
+    floors.forEach((floor) => (floor.visible = true));
+    generator.dispose();
+    cube.dispose();
+  }
+}
+
 export function fitSunShadow(light, building) {
+  light.updateWorldMatrix(true, false);
+  light.target.updateWorldMatrix(true, false);
   light.shadow.updateMatrices(light);
   const bounds = new THREE.Box3().setFromObject(building);
   const view = light.shadow.camera.matrixWorldInverse;

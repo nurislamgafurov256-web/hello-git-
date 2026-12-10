@@ -7,7 +7,7 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path('/home/ubuntu/appdata/garage3d-v2')
+OUT = Path(os.getenv('GARAGE_CAPTURE_DIR', '/home/ubuntu/appdata/garage3d-v2'))
 
 
 def main():

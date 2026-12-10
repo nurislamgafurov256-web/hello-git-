@@ -2,7 +2,13 @@ import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { RGBELoader } from './vendor/RGBELoader.js';
 import { createDoor } from './services/sectional-door.js';
-import { doorMaps, fitSunShadow, garageRendering } from './services/garage-rendering.js';
+import {
+  buildingLighting,
+  doorMaps,
+  fitSunShadow,
+  garageRendering,
+  interiorReflection,
+} from './services/garage-rendering.js';
 
 const bytes = new Map();
 function resource(url) {
@@ -30,7 +36,7 @@ function release(root) {
     for (const mat of [].concat(object.material || [])) {
       materials.add(mat);
       Object.values(mat).forEach((value) => {
-        if (value?.isTexture) textures.add(value);
+        if (value?.isTexture && !value.userData.externallyManaged) textures.add(value);
       });
     }
   });
@@ -55,12 +61,13 @@ export function createGate(host, initial) {
     camera = new THREE.PerspectiveCamera(28.1, 1.6, 0.05, 60);
   const mobile = matchMedia('(max-width: 768px)').matches;
   const pipeline = garageRendering(renderer, scene, camera);
-  const light = new THREE.DirectionalLight(0xfff4e5, 2.6);
-  light.position.set(-3, 8, 5);
+  const light = new THREE.DirectionalLight(0xffffff, 3);
+  light.color.setRGB(1, 0.78, 0.55, THREE.LinearSRGBColorSpace);
+  light.position.set(-7, 5.5, 5).normalize().multiplyScalar(18);
   light.castShadow = true;
   light.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048);
   light.shadow.radius = 3;
-  light.shadow.normalBias = 0.002;
+  light.shadow.normalBias = 0.025;
   light.shadow.bias = -0.00015;
   Object.assign(light.shadow.camera, {
     left: -12,
@@ -71,8 +78,8 @@ export function createGate(host, initial) {
     far: 80,
   });
   scene.add(light, light.target);
-  const interiorLight = new THREE.PointLight(0xffe5bb, 38, 10, 2);
-  interiorLight.position.set(0, 3.8, -4.5);
+  const interiorLight = new THREE.PointLight(0xffba72, 18, 2.6, 2);
+  interiorLight.position.set(0, 3.9, -2.2);
   scene.add(interiorLight);
   const shadow = new THREE.Mesh(
     new THREE.PlaneGeometry(24, 24),
@@ -92,6 +99,7 @@ export function createGate(host, initial) {
     building,
     door,
     maps,
+    disposeReflection,
     doorKey,
     version = 0,
     disposed = false,
@@ -152,7 +160,7 @@ export function createGate(host, initial) {
     generator.dispose();
     scene.environment = environment.texture;
     scene.background = hdr;
-    scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.35;
     scene.backgroundIntensity = 0.8;
     scene.backgroundBlurriness = 0.12;
     scene.environmentRotation.y = scene.backgroundRotation.y = -Math.PI / 9;
@@ -186,9 +194,9 @@ export function createGate(host, initial) {
       doorKey = key;
       aimTarget.set(0, door.height / 2 + 0.65, -0.45);
       aimDirection.set(
-        2.4 + door.width * 0.12,
-        Math.max(0.1, (door.height - 1.8) * 1.05),
-        8.8 + door.width * 0.8,
+        -2.4 - door.width * 0.12,
+        0.15 - (door.height - 1.8) * 0.15,
+        4 + door.width * 1.2,
       );
       if (!count) {
         target.copy(aimTarget);
@@ -205,7 +213,9 @@ export function createGate(host, initial) {
     const offset = direction.clone();
     offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     offset.y += Math.sin(pitch) * offset.length();
+    offset.y -= opening * 0.95;
     camera.position.copy(target).add(offset);
+    camera.position.y = Math.max(0.75, camera.position.y);
     camera.lookAt(target);
     renderer.info.reset();
     const start = performance.now();
@@ -264,7 +274,7 @@ export function createGate(host, initial) {
     drawn = now;
     yaw += (targetYaw - yaw) * 0.2;
     pitch += (targetPitch - pitch) * 0.2;
-    const framingBlend = 1 - Math.exp(-8 * delta);
+    const framingBlend = 1 - Math.exp(-8 * Math.min(delta, 0.1));
     target.lerp(aimTarget, framingBlend);
     direction.lerp(aimDirection, framingBlend);
     const reframing = target.distanceTo(aimTarget) + direction.distanceTo(aimDirection) > 0.0001;
@@ -309,6 +319,8 @@ export function createGate(host, initial) {
   function clearModel() {
     loaded = false;
     host.classList.remove('is-3d');
+    disposeReflection?.();
+    disposeReflection = null;
     if (model) {
       scene.remove(model);
       release(model);
@@ -375,42 +387,22 @@ export function createGate(host, initial) {
             if (value?.isTexture)
               value.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
           });
-          if (mat.name.startsWith('Interior')) mat.envMapIntensity = 0.28;
           if (mat.name === 'FacadePlaster') mat.color.set('#d5d1c6');
           if (mat.name.startsWith('Driveway batch')) {
             mat.color.set(['#888b86', '#90928b', '#95968f', '#8c8d86'][Number(mat.name.slice(-1))]);
-            mat.normalScale.set(0.035, 0.035);
+            mat.normalScale.set(0.7, 0.7);
           }
-          if (mat.name === 'Garage concrete') {
-            mat.color.set('#8d908b');
-            mat.normalScale.set(0.08, 0.08);
-            mat.envMapIntensity = 0.25;
+          if (mat.name.startsWith('Garage concrete')) {
+            mat.color.set('#747871');
+            mat.normalScale.set(0.45, 0.45);
+            mat.roughness = 0.4;
           }
         }
+        buildingLighting(object, maps);
       });
       scene.add(model);
       if (!hdr) {
         const data = new RGBELoader().parse(sky);
-        let brightest = -Infinity,
-          pixel = 0;
-        for (let i = 0; i < (data.width * data.height) / 2; i++) {
-          const value =
-            data.type === THREE.HalfFloatType
-              ? THREE.DataUtils.fromHalfFloat(data.data[i * 4]) +
-                THREE.DataUtils.fromHalfFloat(data.data[i * 4 + 1]) +
-                THREE.DataUtils.fromHalfFloat(data.data[i * 4 + 2])
-              : data.data[i * 4] + data.data[i * 4 + 1] + data.data[i * 4 + 2];
-          if (value > brightest) {
-            brightest = value;
-            pixel = i;
-          }
-        }
-        const azimuth = (((pixel % data.width) + 0.5) / data.width - 0.5) * Math.PI * 2;
-        light.position
-          .set(Math.cos(azimuth), 0.65, Math.sin(azimuth))
-          .applyAxisAngle(new THREE.Vector3(0, 1, 0), -Math.PI / 9)
-          .normalize()
-          .multiplyScalar(18);
         hdr = new THREE.DataTexture(
           data.data,
           data.width,
@@ -426,6 +418,7 @@ export function createGate(host, initial) {
         illuminate();
       }
       fitSunShadow(light, building);
+      disposeReflection = interiorReflection(renderer, scene, building);
       pose(0);
       loaded = true;
       resizeModel();
