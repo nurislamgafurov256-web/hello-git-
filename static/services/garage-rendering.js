@@ -37,6 +37,8 @@ export function garageRendering(renderer, scene, camera) {
   let composer,
     ao,
     interacting = false,
+    continuousMotion = false,
+    pendingDpr = null,
     width = 1,
     height = 1,
     sizedDpr = renderer.getPixelRatio(),
@@ -83,8 +85,15 @@ export function garageRendering(renderer, scene, camera) {
           Math.ceil(h * renderer.getPixelRatio() * 0.75),
         );
     },
-    interact(value) {
+    interact(value, continuous = false) {
       interacting = value;
+      continuousMotion = continuous;
+      if (!continuousMotion && pendingDpr !== null) {
+        renderer.setPixelRatio(pendingDpr);
+        renderer.setSize(width, height, false);
+        this.size(width, height);
+        pendingDpr = null;
+      }
     },
     observeFrame(ms) {
       slow = ms > 50 ? slow + 1 : 0;
@@ -98,6 +107,10 @@ export function garageRendering(renderer, scene, camera) {
             : current;
       if (next === current) return;
       slow = fast = 0;
+      if (continuousMotion) {
+        pendingDpr = next;
+        return;
+      }
       renderer.setPixelRatio(next);
       renderer.setSize(width, height, false);
       this.size(width, height);

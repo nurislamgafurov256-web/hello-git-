@@ -125,6 +125,7 @@ export function createGate(host, initial) {
     cpuMs = 0,
     fps = 0,
     opening = 0,
+    renderedOpening = 0,
     manual = null,
     manualActive = false,
     paused = false;
@@ -160,6 +161,16 @@ export function createGate(host, initial) {
   function automatic() {
     return (
       !userPaused() && !host.closest('#banner')?.classList.contains('paused') && manual === null
+    );
+  }
+  function openingInMotion() {
+    if (drag?.door) return true;
+    if (automatic()) {
+      const t = elapsed % 6;
+      return (t >= 0.5 && t < 2.75) || t >= 3.75;
+    }
+    return (
+      manual !== null && (manualActive || !userPaused()) && Math.abs(manual - opening) > 0.00001
     );
   }
   function illuminate() {
@@ -231,8 +242,13 @@ export function createGate(host, initial) {
     camera.position.y = Math.max(0.75, camera.position.y);
     camera.lookAt(target);
     renderer.info.reset();
+    const inMotion = !warming && openingInMotion();
+    const doorMoving = !warming && (opening !== renderedOpening || inMotion);
+    renderedOpening = opening;
     pipeline.interact(
-      moving || !!drag || Math.abs(targetYaw - yaw) + Math.abs(targetPitch - pitch) > 0.0001,
+      !doorMoving &&
+        (moving || !!drag || Math.abs(targetYaw - yaw) + Math.abs(targetPitch - pitch) > 0.0001),
+      inMotion,
     );
     const start = performance.now();
     pipeline.render();
@@ -309,9 +325,7 @@ export function createGate(host, initial) {
     }
     const orbiting = Math.abs(targetYaw - yaw) + Math.abs(targetPitch - pitch) > 0.0001;
     const t = elapsed % 6;
-    const openingMoving = automatic()
-      ? (t >= 0.5 && t < 2.75) || t >= 3.75
-      : manual !== null && (manualActive || !userPaused()) && Math.abs(manual - opening) > 0.00001;
+    const openingMoving = openingInMotion();
     if (opening !== previousOpening || yaw !== previousYaw || pitch !== previousPitch || reframing)
       render(openingMoving || orbiting || reframing);
     if (automatic() && !orbiting && !reframing && (t < 0.5 || (t >= 2.75 && t < 3.75))) {
