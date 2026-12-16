@@ -30,6 +30,7 @@ SOURCE = (ROOT / 'static/gate3d.js').read_text().replace('  update(initial);', '
       const raf=window.requestAnimationFrame,timer=window.setTimeout;
       const renderFrame=pipeline.render,observe=pipeline.observeFrame;
       let queued,idle,now=1000,holds=0,maxSample=0;
+      pipeline.interact(false);
       const initial=renderer.getPixelRatio();
       for(let i=0;i<6;i++)pipeline.observeFrame(80);
       const reduced=renderer.getPixelRatio();

@@ -125,6 +125,7 @@ export function createGate(host, initial) {
     cpuMs = 0,
     fps = 0,
     opening = 0,
+    renderedOpening = 0,
     manual = null,
     manualActive = false,
     paused = false;
@@ -231,8 +232,12 @@ export function createGate(host, initial) {
     camera.position.y = Math.max(0.75, camera.position.y);
     camera.lookAt(target);
     renderer.info.reset();
+    const doorMoving = !warming && (opening !== renderedOpening || !!drag?.door);
+    renderedOpening = opening;
     pipeline.interact(
-      moving || !!drag || Math.abs(targetYaw - yaw) + Math.abs(targetPitch - pitch) > 0.0001,
+      !doorMoving &&
+        (moving || !!drag || Math.abs(targetYaw - yaw) + Math.abs(targetPitch - pitch) > 0.0001),
+      doorMoving && (moving || !!drag?.door),
     );
     const start = performance.now();
     pipeline.render();
