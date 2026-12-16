@@ -10,6 +10,7 @@ from playwright.sync_api import expect, sync_playwright
 from check_real3d import BASE, OUT, SOURCE
 
 SOURCE = SOURCE.replace('host.__gateTest = { renderer,', '''host.__gateTest = { renderer,
+    hoverAppearance(){render();return {frame:canvas.toDataURL('image/png'),hovered,cursor:canvas.style.cursor};},
     controls(){render(); const r=canvas.getBoundingClientRect();
       const screen=p=>{p.project(camera);return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};};
       const leaf = door.sections.flatMap(s=>[-.3,0,.3].map(x=>screen(s.localToWorld(new THREE.Vector3(x*door.width,0,0))))).find(p=>overDoor(p.x,p.y));
@@ -36,6 +37,18 @@ def audit(page, hero=False):
     start = controls()
     p = start['leaf']
     assert p is not None,start
+    appearance = lambda: host.evaluate('(h)=>h.__gateTest.hoverAppearance()')
+    page.mouse.move(0,0)
+    before_hover = appearance()
+    page.mouse.move(p['x'],p['y'])
+    on_hover = appearance()
+    assert on_hover['hovered'] and on_hover['cursor']=='grab',on_hover['cursor']
+    assert on_hover['frame']==before_hover['frame'],'Door pixels changed on hover entry'
+    page.mouse.move(0,0)
+    after_hover = appearance()
+    assert not after_hover['hovered']
+    assert after_hover['frame']==before_hover['frame'],'Door pixels changed on hover exit'
+    print(('Hero' if hero else 'Configurator')+': hover enter/leave preserves identical canvas pixels; grab cursor retained.',flush=True)
     if not hero:page.clip_start=time.monotonic()
     page.mouse.move(p['x'], p['y'])
     page.mouse.down()

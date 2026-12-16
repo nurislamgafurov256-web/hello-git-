@@ -52,6 +52,7 @@ INSTRUMENT = '''
           tick(now);cancelAnimationFrame(frame);clearTimeout(hold);frame=hold=0;
           if(hoverDuring&&(index===20||index===22)){
             const beforeDpr=renderer.getPixelRatio();
+            const beforeHover=canvas.toDataURL('image/png');
             if(index===20){
               const r=canvas.getBoundingClientRect();
               const points=door.sections.flatMap(s=>[-.3,0,.3].map(x=>{
@@ -62,7 +63,7 @@ INSTRUMENT = '''
               if(!leaf)throw new Error('No visible moving leaf for hover regression');
               canvas.dispatchEvent(new PointerEvent('pointermove',{clientX:leaf.x,clientY:leaf.y,pointerId:71,isPrimary:true}));
             } else canvas.dispatchEvent(new PointerEvent('pointerleave',{pointerId:71,isPrimary:true}));
-            hoverEvents.push({kind:index===20?'enter':'leave',opening,beforeDpr,afterDpr:renderer.getPixelRatio(),hovered});
+            hoverEvents.push({kind:index===20?'enter':'leave',opening,beforeDpr,afterDpr:renderer.getPixelRatio(),hovered,visualUnchanged:beforeHover===canvas.toDataURL('image/png')});
           }
           if(opening===0)break;
         }
@@ -150,6 +151,7 @@ def main():
                 events=result['hoverEvents']
                 assert [event['hovered'] for event in events]==[True,False],events
                 assert all(0<event['opening']<1 and event['beforeDpr']==event['afterDpr'] for event in events),events
+                assert all(event['visualUnchanged'] for event in events),events
             assert result['max_delta']<1.5,(case,result['max_delta'])
             assert len(result['dpr_mid_motion'])==1,(case,result['dpr_mid_motion'])
             rows=result['rows']
