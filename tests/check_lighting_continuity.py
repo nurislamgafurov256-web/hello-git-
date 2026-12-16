@@ -15,12 +15,16 @@ OUT = Path(os.getenv('LIGHTING_OUT', '/home/ubuntu/appdata/garage-lighting-conti
 BASE = os.getenv('FRONTEND_URL', 'http://127.0.0.1:8095')
 INSTRUMENT = '''
   host.__lightingTest = {
-    capture(spike=false,full=false) {
+    capture(spike=false,full=false,hoverDuring=false) {
       cancelAnimationFrame(frame);clearTimeout(hold);frame=hold=0;
       paused=true;manual=null;manualActive=false;
       yaw=targetYaw=pitch=targetPitch=0;target.copy(aimTarget);direction.copy(aimDirection);
+      pipeline.interact(false);
+      renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));
+      renderer.setSize(host.clientWidth,host.clientHeight,false);
+      pipeline.size(host.clientWidth,host.clientHeight);
       pose(1);render(false);
-      const rows=[], pictures=[];
+      const rows=[], pictures=[], hoverEvents=[];
       const original=pipeline.render, shadowRender=renderer.shadowMap.render;
       let shadowCount=0, index=-1;
       renderer.shadowMap.render=function(...args){
@@ -46,10 +50,24 @@ INSTRUMENT = '''
         for(index=0;index<90;index++){
           now+=spike&&index<6?80:34;
           tick(now);cancelAnimationFrame(frame);clearTimeout(hold);frame=hold=0;
+          if(hoverDuring&&(index===20||index===22)){
+            const beforeDpr=renderer.getPixelRatio();
+            if(index===20){
+              const r=canvas.getBoundingClientRect();
+              const points=door.sections.flatMap(s=>[-.3,0,.3].map(x=>{
+                const p=s.localToWorld(new THREE.Vector3(x*door.width,0,0)).project(camera);
+                return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};
+              }));
+              const leaf=points.find(p=>overDoor(p.x,p.y));
+              if(!leaf)throw new Error('No visible moving leaf for hover regression');
+              canvas.dispatchEvent(new PointerEvent('pointermove',{clientX:leaf.x,clientY:leaf.y,pointerId:71,isPrimary:true}));
+            } else canvas.dispatchEvent(new PointerEvent('pointerleave',{pointerId:71,isPrimary:true}));
+            hoverEvents.push({kind:index===20?'enter':'leave',opening,beforeDpr,afterDpr:renderer.getPixelRatio(),hovered});
+          }
           if(opening===0)break;
         }
         paused=true;manual=null;render(false);
-        return {rows,pictures};
+        return {rows,pictures,hoverEvents};
       } finally {
         pipeline.render=original;renderer.shadowMap.render=shadowRender;
         paused=true;manual=null;manualActive=false;frame=hold=last=drawn=0;
@@ -101,12 +119,14 @@ def main():
         expect(canvas).to_have_attribute('data-model','garage',timeout=120000)
         results={}
         for case in ['normal','spike']:
-            result=page.locator('#configPreview .gate-preview').evaluate('(h,args)=>h.__lightingTest.capture(args.spike,args.full)',{'spike':case=='spike','full':args.stage=='after'})
+            result=page.locator('#configPreview .gate-preview').evaluate('(h,args)=>h.__lightingTest.capture(args.spike,args.full,args.hoverDuring)',{'spike':case=='spike','full':args.stage=='after','hoverDuring':case=='spike'})
             pictures=result.pop('pictures')
             deltas=[abs(a['mean']-b['mean']) for a,b in zip(result['rows'],result['rows'][1:])]
             result['max_delta']=max(deltas)
             result['dpr_mid_motion']=sorted({r['dpr'] for r in result['rows'] if 0<r['opening']<1})
             results[case]=result
+            if result['hoverEvents']:
+                print('Closing hover events:',result['hoverEvents'],flush=True)
             for picture in pictures:
                 (OUT/f'{args.stage}_{case}_{picture["frame"]+1:03d}.png').write_bytes(base64.b64decode(picture['png'].split(',')[1]))
             rows=result['rows']
@@ -126,6 +146,10 @@ def main():
         browser.close()
     if args.stage=='after':
         for case,result in results.items():
+            if case=='spike':
+                events=result['hoverEvents']
+                assert [event['hovered'] for event in events]==[True,False],events
+                assert all(0<event['opening']<1 and event['beforeDpr']==event['afterDpr'] for event in events),events
             assert result['max_delta']<1.5,(case,result['max_delta'])
             assert len(result['dpr_mid_motion'])==1,(case,result['dpr_mid_motion'])
             rows=result['rows']
