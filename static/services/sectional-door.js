@@ -416,9 +416,6 @@ export function createDoor(config, plaster, maps, stone = plaster, sharedMateria
     height,
     travel,
     configure,
-    highlight(value) {
-      coat.emissive.setRGB(value ? 0.018 : 0, value ? 0.022 : 0, value ? 0.026 : 0);
-    },
     pose,
     dispose() {
       const geometries = new Set();

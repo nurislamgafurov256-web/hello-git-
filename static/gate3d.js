@@ -200,7 +200,6 @@ export function createGate(host, initial) {
     const key = JSON.stringify([config.width, config.height]);
     if (key !== doorKey) {
       up();
-      door?.highlight(false);
       hovered = false;
       door?.dispose();
       let plaster, stone;
@@ -541,7 +540,6 @@ export function createGate(host, initial) {
   function hover(value) {
     if (hovered === value) return;
     hovered = value;
-    door?.highlight(value);
     canvas.style.cursor = value ? 'grab' : '';
     render();
   }
