@@ -9,6 +9,9 @@ import { cleanGates, watchGate } from './gate-loader.js';
 import { gateSettings } from '../components/layout.js';
 import { configProduct } from './configurator.js';
 import { enhanceMotion } from '../components/motion.js';
+import { mountProductionVideo } from '../components/production-video.js';
+
+let cleanProductionVideo = () => {};
 
 function route({ navigate = false, refresh = false } = {}) {
   let h = 'home';
@@ -38,6 +41,7 @@ function route({ navigate = false, refresh = false } = {}) {
   const home = key === 'home';
   document.getElementById('banner').hidden = !home;
   document.getElementById('bannerHz').hidden = !home;
+  cleanProductionVideo();
   document.getElementById('app').innerHTML = html;
   if (!refresh) {
     if (h === 'b2b') document.getElementById('b2b').scrollIntoView();
@@ -60,6 +64,7 @@ function route({ navigate = false, refresh = false } = {}) {
   const configHost = document.querySelector('#configPreview .gate-preview');
   if (configHost) watchGate(configHost, gateSettings(configProduct()));
   enhanceMotion(app);
+  cleanProductionVideo = mountProductionVideo(app);
   if (navigate) {
     const heading = home ? main : h === 'b2b' ? app.querySelector('#b2b h2') : routeHeading();
     focusHeading(heading || routeHeading(), home || h === 'b2b');
