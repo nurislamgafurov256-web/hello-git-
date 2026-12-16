@@ -2,6 +2,7 @@ import { BRAND, TAT, RUS, SERVICES, FAQ } from '../../services/catalog.js';
 
 import { crumbs, head } from '../layout.js';
 import { leadForm, calcForm } from '../lead-form.js';
+import { productionVideo } from '../production-video.js';
 
 export const about = () =>
   crumbs(['Компания', 'about'], 'О компании') +
@@ -31,7 +32,7 @@ export const production = () =>
   `
 <section class="dark-band"><div class="wrap split" style="padding-block:48px">
   <div><div class="eyebrow" style="color:var(--accent)">Производство</div><h1 style="margin-top:10px">Производство</h1><p class="lead-txt">Текст о производстве появится здесь.</p></div>
-  <div class="video-box"><div><div class="play" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 28 28"><path d="M9 6l14 8-14 8z" fill="#fff"/></svg></div><p style="opacity:.75;font-size:14px">Место для видео</p></div></div>
+  ${productionVideo()}
 </div></section>
 <div class="hazard" aria-hidden="true"></div>
 <section class="band"><div class="wrap"><div class="sec-head"><h2>Фото производства</h2></div>
