@@ -1493,6 +1493,31 @@ p {
   grid-template-columns: repeat(3, 1fr);
   gap: 14px;
 }
+.production-gallery figure {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.production-gallery figure:first-child {
+  grid-column: span 2;
+  grid-row: span 2;
+  aspect-ratio: auto;
+}
+.production-gallery img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.production-gallery figure:nth-child(4) img {
+  object-position: 50% 75%;
+}
 .ph {
   aspect-ratio: 4/3;
   max-width: 100%;
@@ -1711,6 +1736,14 @@ footer {
   }
 }
 @media (max-width: 960px) {
+  .production-gallery figure:first-child {
+    grid-row: auto;
+    aspect-ratio: 4 / 3;
+  }
+  .production-gallery figure:last-child {
+    grid-column: span 2;
+    aspect-ratio: 16 / 9;
+  }
   .tb-menu,
   .cb-links,
   .hm-info .hm-i,
@@ -1778,6 +1811,11 @@ footer {
   }
 }
 @media (max-width: 600px) {
+  .production-gallery figure:first-child,
+  .production-gallery figure:last-child {
+    grid-column: auto;
+    aspect-ratio: 4 / 3;
+  }
   .ic {
     padding: 4px 3px;
   }
