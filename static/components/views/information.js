@@ -3,6 +3,7 @@ import { BRAND, TAT, RUS, SERVICES, FAQ } from '../../services/catalog.js';
 import { crumbs, head } from '../layout.js';
 import { leadForm, calcForm } from '../lead-form.js';
 import { productionVideo } from '../production-video.js';
+import { productionGallery } from '../production-gallery.js';
 
 export const about = () =>
   crumbs(['Компания', 'about'], 'О компании') +
@@ -36,7 +37,7 @@ export const production = () =>
 </div></section>
 <div class="hazard" aria-hidden="true"></div>
 <section class="band"><div class="wrap"><div class="sec-head"><h2>Фото производства</h2></div>
-  <div class="gallery">${Array.from({ length: 6 }, () => `<div class="ph">Фото</div>`).join('')}</div></div></section>`;
+  ${productionGallery()}</div></section>`;
 
 export const partners = () =>
   crumbs('Сотрудничество') +

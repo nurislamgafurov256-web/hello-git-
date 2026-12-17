@@ -3,6 +3,7 @@ import hmac
 import html
 import ipaddress
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -21,6 +22,8 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+
+mimetypes.add_type('image/webp', '.webp')
 
 ROOT = Path(__file__).parent
 DOORS = ('Гаражные ворота', 'Автоматика', 'Пульты и аксессуары', 'Пока не знаю')
