@@ -101,42 +101,51 @@ body::before {
 }
 @media screen and (prefers-reduced-motion: no-preference) {
   .gate-intro {
-    display: block;
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
     position: fixed;
     inset: 0;
     z-index: 1000;
+    overflow: hidden;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
-    background: var(--steel) url('/static/images/intro-gate.webp') center / 100% 100% no-repeat;
+    background: var(--steel-2);
     box-shadow: 0 14px 36px rgb(0 0 0 / 48%);
-    animation: gate-lift 1.4s cubic-bezier(0.48, 0, 0.28, 1) 0.35s both;
   }
-  .gate-intro::before,
-  .gate-intro::after {
-    content: '';
+  .gate-intro-panel {
+    transform-origin: center bottom;
+    background: var(--line) url('/static/images/intro-gate.webp') center top / 100% 400% no-repeat;
+    box-shadow: inset 0 -1px 0 var(--steel);
+  }
+  .gate-intro-panel:nth-child(2) {
+    background-position-y: calc(100% / 3);
+  }
+  .gate-intro-panel:nth-child(3) {
+    background-position-y: calc(200% / 3);
+  }
+  .gate-intro-panel:nth-child(4) {
+    background-position-y: 100%;
+  }
+  .gate-intro-shade {
     position: absolute;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    background: center / contain no-repeat;
-    filter: drop-shadow(0 3px 3px rgb(0 0 0 / 55%));
+    inset: 0;
+    background: url('/static/images/intro-shadow.webp') center / 100% 100% no-repeat;
   }
-  .gate-intro::before {
-    top: 50%;
-    width: min(54vw, 42vh, 390px);
-    aspect-ratio: 8008 / 1470;
-    background-image: url('/static/logo-light.svg');
+  @media (max-aspect-ratio: 1/1) {
+    .gate-intro-panel {
+      background-size: 212% 400%;
+    }
+    .gate-intro-shade {
+      background-size: 180% 100%;
+      background-position-x: 38%;
+    }
   }
-  .gate-intro::after {
-    top: 89%;
-    width: min(23vw, 17vh, 160px);
-    aspect-ratio: 360 / 108;
-    background-image: url('/static/images/intro-grip.webp');
-  }
-}
-@keyframes gate-lift {
-  to {
-    transform: translateY(calc(-100% - 72px));
+  @media (max-aspect-ratio: 2/3) {
+    .gate-intro-panel {
+      background-size: 426% 400%;
+      background-position-x: 34.62%;
+    }
   }
 }
 a {

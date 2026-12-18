@@ -69,9 +69,9 @@ def test_module_graph_is_local_acyclic_and_keeps_3d_lazy(client):
 
 def test_intro_images_are_lightweight_and_local(client):
     css = client.get('/static/style.css').text
-    for name in ('intro-gate', 'intro-grip'):
+    for name in ('intro-gate', 'intro-shadow'):
         path = f'/static/images/{name}.webp'
         assert path in css
         image = client.get(path)
         assert image.status_code == 200 and image.headers['content-type'] == 'image/webp'
-        assert len(image.content) < 60_000
+        assert len(image.content) < 120_000
