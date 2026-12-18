@@ -13,6 +13,9 @@ def check_lift(browser, width, height):
     mobile = width < 600
     page = browser.new_page(viewport={'width': width, 'height': height},
                             is_mobile=mobile, has_touch=mobile)
+    # Pause the JS fallback timer while capturing the CSS animation frame by frame.
+    page.clock.install(time=1_700_000_000)
+    page.clock.pause_at(1_700_000_001)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
@@ -80,7 +83,7 @@ if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.getenv('CHROME_BIN', '/home/ubuntu/.local/bin/google-chrome'),
-                                    args=['--no-sandbox'])
+                                    args=['--no-sandbox', '--disable-webgl'])
         check_lift(browser, 1440, 900)
         check_lift(browser, 390, 844)
         for action in ('click', 'tap', 'key', 'motion'):
