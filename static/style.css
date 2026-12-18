@@ -96,6 +96,49 @@ body::before {
   z-index: 40;
   background: var(--steel);
 }
+.gate-intro {
+  display: none;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .gate-intro {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--steel) url('/static/images/intro-gate.webp') center / 100% 100% no-repeat;
+    box-shadow: 0 14px 36px rgb(0 0 0 / 48%);
+    animation: gate-lift 1.4s cubic-bezier(0.48, 0, 0.28, 1) 0.35s both;
+  }
+  .gate-intro::before,
+  .gate-intro::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: center / contain no-repeat;
+    filter: drop-shadow(0 3px 3px rgb(0 0 0 / 55%));
+  }
+  .gate-intro::before {
+    top: 50%;
+    width: min(54vw, 42vh, 390px);
+    aspect-ratio: 8008 / 1470;
+    background-image: url('/static/logo-light.svg');
+  }
+  .gate-intro::after {
+    top: 89%;
+    width: min(23vw, 17vh, 160px);
+    aspect-ratio: 360 / 108;
+    background-image: url('/static/images/intro-grip.webp');
+  }
+}
+@keyframes gate-lift {
+  to {
+    transform: translateY(calc(-100% - 72px));
+  }
+}
 a {
   color: inherit;
 }

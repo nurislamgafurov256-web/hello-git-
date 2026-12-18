@@ -51,6 +51,7 @@ def test_module_graph_is_local_acyclic_and_keeps_3d_lazy(client):
             visit(dependency, stack + (path,))
 
     visit(STATIC / 'app.js')
+    visit(STATIC / 'components' / 'gate-intro.js')
     assert visited == set(MODULES) - LAZY_3D
     assert STATIC / 'gate3d.js' not in visited
     eager = visited.copy()
@@ -61,5 +62,16 @@ def test_module_graph_is_local_acyclic_and_keeps_3d_lazy(client):
             assert not re.search(r'\bfetch\s*\(', path.read_text()), path
     page = client.get('/')
     assert "script-src 'self'" in page.headers['content-security-policy']
+    assert page.text.index('/static/components/gate-intro.js') < page.text.index('/static/app.js')
     for preload in re.findall(r'<link rel="modulepreload" href="([^"]+)"', page.text):
         assert (STATIC.parent / preload.lstrip('/')).resolve() in eager
+
+
+def test_intro_images_are_lightweight_and_local(client):
+    css = client.get('/static/style.css').text
+    for name in ('intro-gate', 'intro-grip'):
+        path = f'/static/images/{name}.webp'
+        assert path in css
+        image = client.get(path)
+        assert image.status_code == 200 and image.headers['content-type'] == 'image/webp'
+        assert len(image.content) < 60_000
