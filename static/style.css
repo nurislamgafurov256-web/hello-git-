@@ -96,6 +96,58 @@ body::before {
   z-index: 40;
   background: var(--steel);
 }
+.gate-intro {
+  display: none;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  .gate-intro {
+    display: grid;
+    grid-template-rows: repeat(4, 1fr);
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    overflow: hidden;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--steel-2);
+    box-shadow: 0 14px 36px rgb(0 0 0 / 48%);
+  }
+  .gate-intro-panel {
+    transform-origin: center bottom;
+    background: var(--line) url('/static/images/intro-gate.webp') center top / 100% 400% no-repeat;
+    box-shadow: inset 0 -1px 0 var(--steel);
+  }
+  .gate-intro-panel:nth-child(2) {
+    background-position-y: calc(100% / 3);
+  }
+  .gate-intro-panel:nth-child(3) {
+    background-position-y: calc(200% / 3);
+  }
+  .gate-intro-panel:nth-child(4) {
+    background-position-y: 100%;
+  }
+  .gate-intro-shade {
+    position: absolute;
+    inset: 0;
+    background: url('/static/images/intro-shadow.webp') center / 100% 100% no-repeat;
+  }
+  @media (max-aspect-ratio: 1/1) {
+    .gate-intro-panel {
+      background-size: 212% 400%;
+    }
+    .gate-intro-shade {
+      background-size: 180% 100%;
+      background-position-x: 38%;
+    }
+  }
+  @media (max-aspect-ratio: 2/3) {
+    .gate-intro-panel {
+      background-size: 426% 400%;
+      background-position-x: 34.62%;
+    }
+  }
+}
 a {
   color: inherit;
 }
