@@ -21,6 +21,7 @@ def check_lift(browser, width, height):
     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
     page.goto(BASE, wait_until='domcontentloaded')
     gate = page.locator('.gate-intro')
+    expect(gate).to_have_css('animation-play-state', 'running')
     expect(gate).to_have_attribute('aria-hidden', 'true')
     gate.evaluate('''el => {
         const animation = el.getAnimations()[0];
@@ -79,6 +80,22 @@ def check_bypass(browser, mode):
     page.close()
 
 
+def check_slow_texture(browser):
+    page = browser.new_page()
+    pending = []
+    page.route('**/intro-gate.webp', lambda route: pending.append(route))
+    page.goto(BASE, wait_until='domcontentloaded')
+    gate = page.locator('.gate-intro')
+    expect(gate).to_have_css('animation-play-state', 'paused')
+    expect(gate).to_have_count(0, timeout=1800)
+    assert pending
+    for route in pending:
+        route.continue_()
+    page.wait_for_load_state('load')
+    expect(gate).to_have_count(0)
+    page.close()
+
+
 if __name__ == '__main__':
     OUT.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
@@ -86,6 +103,7 @@ if __name__ == '__main__':
                                     args=['--no-sandbox', '--disable-webgl'])
         check_lift(browser, 1440, 900)
         check_lift(browser, 390, 844)
+        check_slow_texture(browser)
         for action in ('click', 'tap', 'key', 'motion'):
             check_skip(browser, action)
         for mode in ('no-js', 'reduce', 'storage', 'direct'):

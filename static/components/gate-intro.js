@@ -26,7 +26,7 @@ if (firstVisit()) {
     gate.remove();
   }
 
-  const timeout = setTimeout(finish, 2300);
+  let timeout = setTimeout(finish, 900);
   for (const event of ['animationend', 'animationcancel', 'click']) {
     gate.addEventListener(event, finish, { signal });
   }
@@ -34,5 +34,14 @@ if (firstVisit()) {
     window.addEventListener(event, finish, { signal, passive: true });
   }
   motion.addEventListener('change', finish, { signal });
+  gate.style.animationPlayState = 'paused';
   document.body.prepend(gate);
+  const texture = new Image();
+  texture.src = '/static/images/intro-gate.webp';
+  texture.decode().then(() => {
+    if (signal.aborted) return;
+    clearTimeout(timeout);
+    timeout = setTimeout(finish, 2300);
+    gate.style.animationPlayState = 'running';
+  }, finish);
 }
